@@ -45,7 +45,7 @@ export const QUARTER_COUNT = 4;
 /** Each quarter is 30 seconds and only runs while a play is live. */
 export const QUARTER_SECONDS = 30;
 
-/** Canvas game opening LOS. Blast and Quarters are the first authored calls. */
+/** Canvas game opening LOS. Blast Right and Quarters are the first authored calls. */
 export const BOOT_PLAY = {
   los: 50,
   play: OFF_PLAYS[0]!,
@@ -327,8 +327,9 @@ function prepareGameSideStage() {
   if (board.over && pendingSpot) {
     stageSpot = { los: pendingSpot.los, snapX: pendingSpot.ballX, exact: !!pendingSpot.exact };
     pendingSpot = null;
-    playIndex = (playIndex + 1) % OFF_PLAYS.length;
-    schemeIndex = (schemeIndex + 1) % DEF_SCHEMES.length;
+    const advanced = nextSnapCalls();
+    playIndex = advanced.play;
+    schemeIndex = advanced.scheme;
     return;
   }
   stageSpot = { los: lastSnap.los, snapX: lastSnap.snapX, exact: lastSnap.exact };
@@ -451,6 +452,50 @@ function wrapIndex(index: number, length: number) {
   return ((Math.round(index) % length) + length) % length;
 }
 
+/** Skip the call just used. Weights match the canvas game roll. */
+function rollFreshIndex(length: number, previous: number, weightOf: (index: number) => number): number {
+  if (length <= 1) return 0;
+  const avoid = wrapIndex(previous, length);
+  const pool: number[] = [];
+  for (let index = 0; index < length; index++) {
+    if (index !== avoid) pool.push(index);
+  }
+  let total = 0;
+  const weights = pool.map((index) => {
+    const weight = weightOf(index);
+    total += weight;
+    return weight;
+  });
+  let cursor = Math.random() * total;
+  for (let index = 0; index < pool.length; index++) {
+    cursor -= weights[index] ?? 0;
+    if (cursor <= 0) return pool[index] ?? 0;
+  }
+  return pool[pool.length - 1] ?? 0;
+}
+
+function schemeRollWeight(index: number): number {
+  const id = DEF_SCHEMES[index]?.id;
+  return id === "prevent" || id === "cover4Quarters" ? 2 : 1;
+}
+
+/**
+ * Game picks the next offense play and defense scheme on their own.
+ * Drill still walks both lists in order.
+ */
+function nextSnapCalls(): { play: number; scheme: number } {
+  if (sessionMode === "game") {
+    return {
+      play: rollFreshIndex(OFF_PLAYS.length, playIndex, () => 1),
+      scheme: rollFreshIndex(DEF_SCHEMES.length, schemeIndex, schemeRollWeight),
+    };
+  }
+  return {
+    play: (playIndex + 1) % OFF_PLAYS.length,
+    scheme: (schemeIndex + 1) % DEF_SCHEMES.length,
+  };
+}
+
 /** Fresh clock, quarter, chains, spot, and box score for a DRILL ↔ GAME switch. */
 function resetMatchHud() {
   playIndex = 0;
@@ -511,6 +556,7 @@ export function setSessionMode(next: SessionMode) {
       practiceSeeded = true;
     }
     const continuing = board.over && pendingSpot != null && !clockExpired() && !seriesOver;
+    const advanced = continuing ? nextSnapCalls() : null;
     gameHold = {
       clockLeft,
       quarter,
@@ -518,8 +564,8 @@ export function setSessionMode(next: SessionMode) {
       toGo,
       seriesOver,
       pendingSpot,
-      playIndex: continuing ? (playIndex + 1) % OFF_PLAYS.length : playIndex,
-      schemeIndex: continuing ? (schemeIndex + 1) % DEF_SCHEMES.length : schemeIndex,
+      playIndex: advanced ? advanced.play : playIndex,
+      schemeIndex: advanced ? advanced.scheme : schemeIndex,
       downText: board.downText,
       over: board.over,
       title: board.title,
@@ -1450,6 +1496,37 @@ export function buildPlay(call: PlacementCall): { sim: Sim; assigned: AssignedPl
   return { sim, assigned };
 }
 
+/**
+ * Card art for a call that is not the live snap.
+ * The fullback slots stay put, so the armed lineup does not move.
+ */
+export function previewSnapDiagram(playIndex: number, schemeIndex: number, los: number, snapX: number): PlayDiagram | null {
+  const play = OFF_PLAYS[wrapIndex(playIndex, OFF_PLAYS.length)];
+  const scheme = DEF_SCHEMES[wrapIndex(schemeIndex, DEF_SCHEMES.length)];
+  if (!play || !scheme || !Number.isFinite(los) || !Number.isFinite(snapX)) return null;
+  holdFullbackSlots(true);
+  try {
+    const call: PlacementCall = {
+      los,
+      ballX: snapX,
+      exactSnap: true,
+      play,
+      scheme,
+      personnel: { ...readPersonnel() },
+      width: FIELD.width,
+    };
+    const setup = placeEntitiesForNewPlay(call);
+    const assigned = attachAssignments(setup, call);
+    applyPresnapLook(assigned, setup.los);
+    spreadInteriorDefense(assigned);
+    applyPresnapStances(assigned.players);
+    orientLineup(assigned.players, setup.los);
+    return playDiagram(assigned, setup.los, assigned.snapX);
+  } finally {
+    holdFullbackSlots(false);
+  }
+}
+
 /** The armed formation is now live. The banner drops the snap hint. */
 export function markSnap() {
   if (!board.awaitSnap) return;
@@ -1513,7 +1590,9 @@ export function bootFullPlay(rollSide = false): { sim: Sim; assigned: AssignedPl
 }
 
 /**
- * Step to the next authored play and scheme, spotted from the last result.
+ * Spot the next snap from the last result.
+ * Game re-rolls the offense play and the defense scheme independently.
+ * Drill walks the two lists in order.
  * Refused when the clock is already at 0:00, including a play that began
  * with time left and ran the clock out. That play is scored first.
  */
@@ -1535,18 +1614,17 @@ export function startNextPlay(): { sim: Sim; assigned: AssignedPlay } | null {
     return null;
   }
   const spot = pendingSpot;
-  const nextPlay = (playIndex + 1) % OFF_PLAYS.length;
-  const nextScheme = (schemeIndex + 1) % DEF_SCHEMES.length;
+  const advanced = nextSnapCalls();
   const built = buildPlay({
     los: spot.los,
     ballX: spot.ballX,
     exactSnap: spot.exact,
-    play: OFF_PLAYS[nextPlay]!,
-    scheme: DEF_SCHEMES[nextScheme]!,
+    play: OFF_PLAYS[advanced.play]!,
+    scheme: DEF_SCHEMES[advanced.scheme]!,
   });
   pendingSpot = null;
-  playIndex = nextPlay;
-  schemeIndex = nextScheme;
+  playIndex = advanced.play;
+  schemeIndex = advanced.scheme;
   built.sim.playOver = false;
   console.log("Next snap ready.", {
     play: built.assigned.play.name,

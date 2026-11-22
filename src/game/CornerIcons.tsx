@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 import { readCameraCenter, subscribeCameraCenter, toggleCameraCenter } from "./cameraCenter";
-import { askReset, readBoard, readPaused, setPaused, subscribeBoard } from "./sim/boot";
+import { askReset, beginPracticeRespot, confirmPracticeRespot, readBoard, readPaused, readPractice, setPaused, subscribeBoard, subscribePractice } from "./sim/boot";
 import { readTapeOn, subscribeTape } from "./tapeReplay";
 import { getUniformSelection, kitById, subscribeUniforms } from "./uniforms";
 
@@ -76,13 +76,33 @@ function ResetIcon() {
   );
 }
 
+function respotStyle(accent: string, confirm = false): CSSProperties {
+  return {
+    height: 44,
+    minHeight: 44,
+    padding: "0 12px",
+    borderRadius: 6,
+    border: `1px solid ${accent}`,
+    background: confirm ? accent : "#171e28",
+    color: "#e8ece6",
+    fontFamily: '"Barlow Condensed", sans-serif',
+    fontSize: 16,
+    fontWeight: 700,
+    letterSpacing: "0.06em",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+  };
+}
+
 /**
  * Lower-right icon row. Right to left: Reset, Play/Pause, then the defense
- * camera crosshair. The crosshair is hidden while the user is on offense.
+ * camera crosshair. Practice re-spot sits to the left of those icons.
+ * The crosshair is hidden while the user is on offense.
  * Replay transport already owns the corner, so this row sits just above it.
  */
 export function CornerIcons() {
   const board = useSyncExternalStore(subscribeBoard, readBoard);
+  const practice = useSyncExternalStore(subscribePractice, readPractice);
   const tape = useSyncExternalStore(subscribeTape, readTapeOn);
   const center = useSyncExternalStore(subscribeCameraCenter, readCameraCenter);
   const accent = kitById(useSyncExternalStore(subscribeUniforms, getUniformSelection).offId).endPrimary;
@@ -96,6 +116,16 @@ export function CornerIcons() {
   };
   return (
     <div role="group" aria-label="Playback" style={{ ...row, bottom: lifted ? 106 : 16 }}>
+      {board.mode === "practice" ? (
+        <button type="button" aria-label="Re-spot ball" onMouseDown={holdFocus} onClick={beginPracticeRespot} style={respotStyle(accent)}>
+          RE-SPOT BALL
+        </button>
+      ) : null}
+      {board.mode === "practice" && practice.aiming ? (
+        <button type="button" aria-label="Confirm re-spot" onMouseDown={holdFocus} onClick={confirmPracticeRespot} style={respotStyle(accent, true)}>
+          CONFIRM
+        </button>
+      ) : null}
       {onDefense ? (
         <button
           type="button"

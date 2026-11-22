@@ -1,6 +1,5 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
-import { readArmedCallIndex, readBoard, setGameUserCall, subscribeBoard } from "./sim/boot";
-import { DEF_SCHEMES, OFF_PLAYS } from "./sim/plays";
+import { readBoard, subscribeBoard } from "./sim/boot";
 import {
   OFFENSE_PERSONNEL,
   PERSONNEL_LABEL,
@@ -62,16 +61,6 @@ const callStyle: CSSProperties = {
   textTransform: "uppercase",
   color: "#e8ece6",
   whiteSpace: "nowrap",
-};
-
-const callSelectStyle: CSSProperties = {
-  ...callStyle,
-  padding: "0 4px",
-  borderRadius: 4,
-  border: "1px solid #fb4f14",
-  background: "#0c1410",
-  fontFamily: "inherit",
-  cursor: "pointer",
 };
 
 const rowStyle: CSSProperties = {
@@ -149,37 +138,15 @@ function Stepper({ group, counts, steps }: { group: PersonnelKey; counts: Person
   );
 }
 
-function CallPick({ side, names }: { side: "off" | "def"; names: readonly string[] }) {
-  return (
-    <select
-      aria-label={side === "off" ? "Offense play" : "Defense scheme"}
-      value={String(readArmedCallIndex(side))}
-      onChange={(event) => {
-        setGameUserCall(Number(event.target.value));
-        event.currentTarget.blur();
-      }}
-      style={callSelectStyle}
-    >
-      {names.map((name, index) => (
-        <option key={name} value={String(index)}>
-          {name}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 function Panel({
   title,
   call,
-  pick,
   groups,
   counts,
   steps,
 }: {
   title: string;
   call: string;
-  pick: { side: "off" | "def"; names: readonly string[] } | null;
   groups: readonly PersonnelKey[];
   counts: PersonnelCounts;
   steps: boolean;
@@ -188,7 +155,7 @@ function Panel({
     <div style={panelStyle}>
       <div style={titleRowStyle}>
         <span style={titleStyle}>{title}</span>
-        {pick ? <CallPick side={pick.side} names={pick.names} /> : <span style={callStyle}>{call}</span>}
+        <span style={callStyle}>{call}</span>
       </div>
       {groups.map((group) => (
         <Stepper key={group} group={group} counts={counts} steps={steps} />
@@ -206,29 +173,10 @@ export function PersonnelHud() {
   const board = useSyncExternalStore(subscribeBoard, readBoard);
   const tape = useSyncExternalStore(subscribeTape, readTapeOn);
   const steps = !board.replay && !tape;
-  // GAME huddle: the controlled side picks its call. The other side stays a label.
-  const picking = board.mode === "game" && board.awaitSnap && !board.over && !board.replay && !tape;
-  const userDef = board.side === "def";
-  const offNames = OFF_PLAYS.map((play) => play.name);
-  const defNames = DEF_SCHEMES.map((scheme) => scheme.name);
   return (
     <div aria-label="Personnel" style={stripStyle}>
-      <Panel
-        title="Offense"
-        call={board.playName}
-        pick={picking && !userDef ? { side: "off", names: offNames } : null}
-        groups={OFFENSE_PERSONNEL}
-        counts={counts}
-        steps={steps}
-      />
-      <Panel
-        title="Defense"
-        call={board.schemeName}
-        pick={picking && userDef ? { side: "def", names: defNames } : null}
-        groups={DEFENSE_PANEL}
-        counts={counts}
-        steps={steps}
-      />
+      <Panel title="Offense" call={board.playName} groups={OFFENSE_PERSONNEL} counts={counts} steps={steps} />
+      <Panel title="Defense" call={board.schemeName} groups={DEFENSE_PANEL} counts={counts} steps={steps} />
     </div>
   );
 }

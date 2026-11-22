@@ -77,7 +77,7 @@ After the slots, the same function calls `assignDefenseJobs`, `assignBlockJobs`,
 
 ## Playbook
 
-Stock calls live in `plays.ts` as `OFF_PLAYS` and `DEF_SCHEMES` (the same six rows as game.js, then Storm and Base). `ROUTE_TEMPLATES` and `ROUTE_BOOK` are there too. `resolveCalledPlay` mirrors a call, then `applyKeeperRoutes` replaces steps when the sheet has a cell. `altSteps` stay on the play as preview only. The carrier assignment does not run them.
+Stock calls live in `plays.ts` as `OFF_PLAYS` and `DEF_SCHEMES`. Offense plays are independent: each of the 24 carrier paths the old keeper sheet could run is its own named play, with its own steps and block style. `resolveCalledPlay` copies that play and may mirror it. It does not consult the defense scheme, and the keeper-sheet rewrite (`ROUTE_BOOK` / `applyKeeperRoutes`) is gone. `altSteps` stay on the play as preview only. The carrier assignment does not run them. Defense alignment, jobs, and pursuit stay on the eight schemes. A few block and coverage tweaks still read the play's family tag. They do not replace the carrier steps.
 
 `attachAssignments` (`assign.ts`) takes the roster from `placeEntitiesForNewPlay` and writes one `PlayAssignment` per player:
 
@@ -89,33 +89,11 @@ Stock calls live in `plays.ts` as `OFF_PLAYS` and `DEF_SCHEMES` (the same six ro
 
 The job pass does not change `Player.x` or `Player.yard`. It does not call `step`.
 
-Stock calls are `OFF_PLAYS` (47) and `DEF_SCHEMES` (168) in game.js.
+The original six names are still in the list: Blast Right `blastR`, Pitch Left `sweepL`, Sweep Right `sweepR`, River Right `river`, Zig Zag Left `diveL`, and Wedge Left `wedgeL`. The other eighteen are the old primary templates (Blast Bounce Right, River Counter, and the rest), each with the block style that family used for that path. River, River Counter, and River Stretch still lock the first step. Schemes are unchanged: Quarters `cover4Quarters`, Overload `overloadBlitz`, Prevent / Cloud `prevent`, Bear `tight`, Fire Zone `wide`, Walk-Up `goalLine`, then Storm `stormBlitz` and Base `base`.
 
-| Play id | Name | Block style | Lock first step |
-| --- | --- | --- | --- |
-| `blastR` | Blast | `zoneR` | no |
-| `sweepL` | Pitch | `wallL` | no |
-| `sweepR` | Sweep | `wallR` | no |
-| `river` | River | `river` | yes |
-| `diveL` | Zig Zag | `zigzag` | no |
-| `wedgeL` | Wedge | `wedgeL` | no |
+Game mode re-rolls the next offense play and defense scheme independently, skipping the call just used. Quarters and Prevent stay weighted twice. Drill still walks both lists in order. Practice keeps the row you pick.
 
-Schemes: Quarters `cover4Quarters`, Overload `overloadBlitz`, Prevent / Cloud `prevent`, Bear `tight`, Fire Zone `wide`, Walk-Up `goalLine`, then Storm `stormBlitz` and Base `base`. Each stores `depthLB`, `depthDB`, and `cluster`. Next play still walks this list in order, so the first six calls are unchanged.
-
-`choosePlay` (1856) locks the practice or huddle id, or picks at random and avoids repeating in a game. `chooseScheme` (1882) does the same, with Quarters and Prevent weighted twice.
-
-`mirrorPlay` (1819) flips an id's trailing L/R, negates arrow and step `dx`, and swaps directional block styles. River and zigzag stay. `baseId` keeps the stock id.
-
-`applyKeeperRoutes` (1838) overwrites `steps` from `ROUTE_BOOK`:
-
-1. `playBookKey` (287) maps the play to `blast | pitch | sweep | river | zigzag | wedge`.
-2. `cellFacing` (298). River and wedge use the defense flip. The others use the offense flip.
-3. `ROUTE_BOOK[key][schemeId][facing]` supplies `primary` and optional `secondary`.
-4. `ROUTE_TEMPLATES` (213) turns those ids into steps. Primary replaces the path and the arrow. Secondary is `altSteps`.
-
-`altSteps` are drawn and saved on clips. The carrier never runs them. Missing cells keep the stock steps.
-
-`ROUTE_TEMPLATES` ids are the `RouteTemplateId` union. `bounceR` and `cutbackR` are the Quarters clips, trimmed 10 yards past the LOS.
+`mirrorPlay` flips an id's trailing L/R, negates arrow and step `dx`, and swaps directional block styles. River and zigzag stay. `baseId` keeps the stock id. `altSteps`, when a play has them, are drawn as the dashed preview. The carrier never runs them.
 
 ## How a play runs
 
@@ -139,13 +117,13 @@ Live order once the carrier exists:
 7. Defenders (9093). An engagement holds them in place. Whiff and recover slide, then pursue. Otherwise they count down read, react, misfire, and blitz delay, pick a target from the job (zone box, man blocker, blitz landmark, spy phases, stutter), and chase once the runner is close or the zone is past. `chooseDefenderAttack` (5778) may start a dive, hit, or wrap. Those clocks are `PlayerRuntime.attack`.
 8. `separate`, `separateOpposing`, and `applyAssignmentRepulsion` keep bodies apart. The 3D `separate` in `sim.ts` is a different, smaller push for the six preview players. Do not replace it until the full roster exists.
 
-`assignBlockJobs` (2676) is the snap-time block table. Styles in that function: zone, wall (the sweep pulls), swing, river, wedge, zigzag, then a generic pull. Each style claims defenders with its local `takeDef` and sets mode, drive side, pull path, and level. `applyCellBlockTweaks` (2223) is the keeper-sheet patch on top.
+`assignBlockJobs` (2676) is the snap-time block table. Styles in that function: zone, wall (the sweep pulls), swing, river, wedge, zigzag, then a generic pull. Each style claims defenders with its local `takeDef` and sets mode, drive side, pull path, and level. `applyCellBlockTweaks` still patches a few of those calls from the play family and the scheme. It does not change the carrier steps.
 
 `assignDefenseJobs` (4166) dispatches by scheme id to `assignCover4QuartersJobs`, `assignOverloadBlitzJobs`, `assignPreventJobs`, `assignFreeFireJobs` (Fire Zone), `assignZoneBlitzJobs` (Bear), and `assignJamMiddleJobs` (Walk-Up). The canvas also has `assignStormBlitzJobs` and `assignSpinCycleJobs` (`base`). Those two ids are not in the live `DEF_SCHEMES` list. The TypeScript book appends them and does not copy those job functions. Anything else falls through to the random shell at the bottom of `assignDefenseJobs`. Practice jobs are seeded with `mulberry32(hashSeed(...))` so the same call and personnel restage the same picture.
 
 ## Assignment execution
 
-`stepAssignments` in `advance.ts` is the play frame. `createSim` does not call it. The R3F view does. `boot.ts` places the default personnel at the opening LOS of 50, assigns Blast against Quarters, runs `applyPresnapLook` and `spreadInteriorDefense`, and seats that roster on `createPlaySim`. Each frame calls `stepAssignments`. Escape pauses that live play, and so does a right-stick click (gamepad button 11, R3; a raw T-9 uses the remapped slot, physical button 14). P still cycles the steering profile, so it is not the pause key. While paused the view does not call `stepAssignments` or `tickClock`, the banner says Paused, and the orbit camera still moves. The same key or click resumes from the current state. Escape still leaves instant replay, and pause does not run during a whistle, a replay, or `?preview=1`. `?preview=1` keeps the six-player `createSim` path and the plain `step` for pose work. When a tackle sets `playOver`, or the carrier reaches yard 100, the view stops stepping. The score uses the canvas points: the yards gained, plus 10 when the gain is 10 or more, minus 2 for a loss, or 100 for a touchdown. The next line of scrimmage is the downed yard, hash-spotted, except a score, which draws the canvas post-score spot from the 20 to the opponent 20. Enter, N, or Next play rotates to the next authored play and scheme and snaps again. R, or Replay, scrubs the last 10 seconds: Left and Right play backward and forward, and 1, 2, and 3 set 0.5×, 1×, and 2×. During that scrub, Q and E yaw around the carrier, F and V pitch, Page Up and Page Down (or + and −) zoom, and 0 or Follow sits back behind him. The wheel and mouse drag orbit that same point. Escape or R leaves the scrub and puts the camera behind the live carrier again. The live sim stays at the whistle. The sim's `players` array is the roster from `attachAssignments` (same objects), so the controlled halfback is who `step` moves.
+`stepAssignments` in `advance.ts` is the play frame. `createSim` does not call it. The R3F view does. `boot.ts` places the default personnel at the opening LOS of 50, assigns Blast Right against Quarters, runs `applyPresnapLook` and `spreadInteriorDefense`, and seats that roster on `createPlaySim`. Each frame calls `stepAssignments`. Escape pauses that live play, and so does a right-stick click (gamepad button 11, R3; a raw T-9 uses the remapped slot, physical button 14). P still cycles the steering profile, so it is not the pause key. While paused the view does not call `stepAssignments` or `tickClock`, the banner says Paused, and the orbit camera still moves. The same key or click resumes from the current state. Escape still leaves instant replay, and pause does not run during a whistle, a replay, or `?preview=1`. `?preview=1` keeps the six-player `createSim` path and the plain `step` for pose work. When a tackle sets `playOver`, or the carrier reaches yard 100, the view stops stepping. The score uses the canvas points: the yards gained, plus 10 when the gain is 10 or more, minus 2 for a loss, or 100 for a touchdown. The next line of scrimmage is the downed yard, hash-spotted, except a score, which draws the canvas post-score spot from the 20 to the opponent 20. Enter, N, or Next play snaps again. In Game that snap re-rolls the offense play and the defense scheme on their own. In Drill it walks the two lists. R, or Replay, scrubs the last 10 seconds: Left and Right play backward and forward, and 1, 2, and 3 set 0.5×, 1×, and 2×. During that scrub, Q and E yaw around the carrier, F and V pitch, Page Up and Page Down (or + and −) zoom, and 0 or Follow sits back behind him. The wheel and mouse drag orbit that same point. Escape or R leaves the scrub and puts the camera behind the live carrier again. The live sim stays at the whistle. The sim's `players` array is the roster from `attachAssignments` (same objects), so the controlled halfback is who `step` moves.
 
 Each frame:
 
@@ -166,7 +144,7 @@ The pass matches the canvas scheme picture: Quarters and Walk-Up plant deep four
 
 ## What remains
 
-The core port is functionally complete on the default R3F path. Placement, the six stock plays, Quarters through Walk-Up, Storm and Base movement, the presnap look, assignment stepping, contact, scoring, downs, the clock, teammate steering, and instant replay are in. `?preview=1` and the carrier machine in `sim.ts` stay as they were.
+The core port is functionally complete on the default R3F path. Placement, the independent offense plays, Quarters through Walk-Up, Storm and Base movement, the presnap look, assignment stepping, contact, scoring, downs, the clock, teammate steering, and instant replay are in. `?preview=1` and the carrier machine in `sim.ts` stay as they were.
 
 These are limits of that port, not a second scheme left to add:
 

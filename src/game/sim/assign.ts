@@ -1871,7 +1871,7 @@ export function attachAssignments(
   const width = call.width && call.width > 0 ? call.width : FIELD.width;
   const offenseFlipped = !!call.offenseFlipped;
   const defenseFlipped = !!call.defenseFlipped;
-  const play = resolveCalledPlay(call.play, call.scheme.id, offenseFlipped, defenseFlipped);
+  const play = resolveCalledPlay(call.play, offenseFlipped);
   const facing = cellFacing(play, offenseFlipped, defenseFlipped);
   const key = playBookKey(play);
   const side = playSideSign(play, false);

@@ -80,10 +80,41 @@ export type DefenseScheme = {
   cluster: ClusterMode;
 };
 
-/** Preview and mirror book. `diveL` is the Zig Zag play, not the dive special. */
-export type OffensePlayId = "blastR" | "sweepL" | "sweepR" | "river" | "diveL" | "wedgeL";
+/**
+ * One independent offense call.
+ * `diveL` is still the Zig Zag Left play. The old dive template is `blastDiveL`.
+ * `sweepL` is still Pitch Left.
+ */
+export type OffensePlayId =
+  | "blastR"
+  | "blastOzR"
+  | "blastArrowR"
+  | "blastBounceR"
+  | "blastDiveL"
+  | "blastCutL"
+  | "blastPlungeL"
+  | "sweepL"
+  | "pitchArrowL"
+  | "pitchLeadL"
+  | "sweepR"
+  | "sweepOzL"
+  | "river"
+  | "riverCounterR"
+  | "riverStretchR"
+  | "diveL"
+  | "zigzagPressL"
+  | "zigzagSweepR"
+  | "zigzagFloodR"
+  | "zigzagDelay"
+  | "wedgeL"
+  | "wedgeCounterL"
+  | "wedgeFloodL"
+  | "wedgeSweepL";
 
-/** Row used to look up a keeper route. Resolved from id, name, and block style. */
+/**
+ * Family tag for the leftover block and coverage tweaks.
+ * It does not choose the carrier steps.
+ */
 export type PlayBookKey = "blast" | "pitch" | "sweep" | "river" | "zigzag" | "wedge";
 
 export type BlockStyle =
@@ -113,38 +144,10 @@ export type RouteStep = {
   t: number;
 };
 
-export type RouteTemplateId =
-  | "ozR"
-  | "ozL"
-  | "blastR"
-  | "blastL"
-  | "arrowR"
-  | "arrowL"
-  | "needleL"
-  | "needleR"
-  | "sweepL"
-  | "sweepR"
-  | "stretchR"
-  | "stretchL"
-  | "counterR"
-  | "counterL"
-  | "floodR"
-  | "floodL"
-  | "diveL"
-  | "leadL"
-  | "plungeL"
-  | "delayMid"
-  | "pressL"
-  | "shortL"
-  | "shortCounterR"
-  | "flatArrowL"
-  | "bounceR"
-  | "cutbackR";
-
 /**
- * Stock offense play, before a mirror or a keeper-route swap.
- * `steps` are the path the carrier actually runs. `altSteps` are the dashed
- * preview only. The sim does not steer along `altSteps`.
+ * One offense call. `steps` are the path the carrier runs.
+ * The defense scheme does not replace them.
+ * `altSteps` are the dashed preview only. The sim does not steer along them.
  */
 export type OffensePlay = {
   id: OffensePlayId | string;
@@ -157,24 +160,16 @@ export type OffensePlay = {
    * Later steps still yield once the stick is clearly off center.
    */
   lockFirst: boolean;
+  /** Family for block and coverage tweaks. Not a route lookup. */
+  family: PlayBookKey;
   steps: RouteStep[];
   altSteps?: RouteStep[] | null;
   /** Id before `mirrorPlay`. Absent on a stock row until it is copied in. */
   baseId?: string;
 };
 
-/** River and Wedge follow the defense flip. Every other key follows the offense flip. */
+/** River and Wedge tweaks follow the defense flip. Every other family follows the offense flip. */
 export type CellFacing = "stock" | "flipped";
-
-/** One cell of `ROUTE_BOOK`: primary replaces `steps`, secondary becomes `altSteps`. */
-export type KeeperRoutes = {
-  primary: RouteTemplateId;
-  secondary?: RouteTemplateId;
-};
-
-export type SchemeRouteSheet = Partial<Record<DefenseSchemeId, Partial<Record<CellFacing, KeeperRoutes>>>>;
-
-export type RouteBook = Partial<Record<PlayBookKey, SchemeRouteSheet>>;
 
 /** Own 1–50 reads south of midfield. Opp 1–50 reads north of it. 50 is midfield. */
 export type YardSide = "own" | "opp";

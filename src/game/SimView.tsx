@@ -14,6 +14,7 @@ import { poseBallSide } from "./carrierPose";
 import { RespotMarker } from "./RespotMarker";
 import { basicMove, isMoveCode, PAUSE_KEY, radialDeadzone, readBasicPad, readBlockerStick, readClassicStiff, readPadButton, readRawDefense, readReplayPad, readRightStick, readRightStickClick } from "./input";
 import { versionArchiveMenuOpen } from "./VersionArchive";
+import { playbookCapturesMove } from "./playbookCapture";
 import { poseCarriesBall } from "./PoseEditor";
 import {
   aimTapeSelection,
@@ -1043,6 +1044,15 @@ export function SimView() {
         if (practiceSpotAiming()) {
           hold.x = 0;
           hold.yard = 0;
+        } else if (playbookCapturesMove() && !versionArchiveMenuOpen()) {
+          // Arrows and the left stick browse the playbook. WASD still shades.
+          const wasd = steerFromCamera(
+            (keys.current.has("KeyD") ? 1 : 0) - (keys.current.has("KeyA") ? 1 : 0),
+            (keys.current.has("KeyW") ? 1 : 0) - (keys.current.has("KeyS") ? 1 : 0),
+            camera,
+          );
+          hold.x = wasd.x;
+          hold.yard = wasd.yard;
         }
         // The lineup press, a pause resume, and a re-spot confirm must not also snap.
         // The button state is still passed through so the next press is a real edge.

@@ -1,29 +1,18 @@
 /**
- * Authored playbook from game.js: six offense plays, six schemes,
- * route templates, and the keeper sheet.
- * Resolving a call mirrors the play and may replace its steps.
- * Nothing here advances a cursor or moves a player.
+ * Offense calls are independent of the defense scheme.
+ * Each entry is one distinct carrier path the old keeper sheet could run.
+ * Stock Blast already is the blast path, so the list is 24 plays, not 25.
+ * A called play keeps these steps. Nothing here advances a cursor.
  */
-import type {
-  BlockStyle,
-  CellFacing,
-  DefenseScheme,
-  DefenseSchemeId,
-  KeeperRoutes,
-  OffensePlay,
-  OffensePlayId,
-  PlayBookKey,
-  RouteBook,
-  RouteStep,
-  RouteTemplateId,
-} from "./types";
+import type { BlockStyle, CellFacing, DefenseScheme, OffensePlay, OffensePlayId, PlayBookKey, RouteStep } from "./types";
 
 export const OFF_PLAYS: readonly OffensePlay[] = [
   {
     id: "blastR",
-    name: "Blast",
+    name: "Blast Right",
     arrow: [0.45, 0.55],
     blockStyle: "zoneR",
+    family: "blast",
     lockFirst: false,
     steps: [
       { dx: 0.35, dy: 0.55, t: 0.16 },
@@ -31,26 +20,147 @@ export const OFF_PLAYS: readonly OffensePlay[] = [
     ],
   },
   {
+    id: "blastOzR",
+    name: "Blast Outside Zone Right",
+    arrow: [0.55, 0.7],
+    blockStyle: "zoneR",
+    family: "blast",
+    lockFirst: false,
+    steps: [
+      { dx: 0.55, dy: 0.65, t: 0.18 },
+      { dx: 0.7, dy: 0.85, t: 0.26 },
+    ],
+  },
+  {
+    id: "blastArrowR",
+    name: "Blast Arrow Right",
+    arrow: [0.85, 0.5],
+    blockStyle: "zoneR",
+    family: "blast",
+    lockFirst: false,
+    steps: [
+      { dx: 0.85, dy: 0.45, t: 0.16 },
+      { dx: 0.5, dy: 0.8, t: 0.2 },
+    ],
+    altSteps: [{ dx: -0.55, dy: 0.85, t: 0.2 }],
+  },
+  {
+    id: "blastBounceR",
+    name: "Blast Bounce Right",
+    arrow: [0.84, 0.92],
+    blockStyle: "zoneR",
+    family: "blast",
+    lockFirst: false,
+    steps: [
+      { dx: 0.84, dy: 0.91, t: 0.18 },
+      { dx: 0.92, dy: 1.36, t: 0.22 },
+    ],
+    altSteps: [
+      { dx: -0.83, dy: 0.94, t: 0.16 },
+      { dx: 0.55, dy: 1.34, t: 0.22 },
+    ],
+  },
+  {
+    id: "blastDiveL",
+    name: "Blast Dive",
+    arrow: [-0.22],
+    blockStyle: "zoneL",
+    family: "blast",
+    lockFirst: false,
+    steps: [{ dx: -0.22, dy: 0.95, t: 0.28 }],
+  },
+  {
+    id: "blastCutL",
+    name: "Blast Left",
+    arrow: [-0.35, -0.4],
+    blockStyle: "zoneL",
+    family: "blast",
+    lockFirst: false,
+    steps: [
+      { dx: -0.35, dy: 0.55, t: 0.16 },
+      { dx: -0.4, dy: 0.9, t: 0.22 },
+    ],
+    altSteps: [
+      { dx: 0.35, dy: 0.55, t: 0.16 },
+      { dx: 0.4, dy: 0.9, t: 0.22 },
+    ],
+  },
+  {
+    id: "blastPlungeL",
+    name: "Blast Plunge",
+    arrow: [-0.12, -0.5],
+    blockStyle: "zoneL",
+    family: "blast",
+    lockFirst: false,
+    steps: [
+      { dx: -0.12, dy: 0.3, t: 0.12 },
+      { dx: -0.5, dy: 0.95, t: 0.3 },
+    ],
+  },
+  {
     id: "sweepL",
-    name: "Pitch",
+    name: "Pitch Left",
     arrow: [-1.15],
     blockStyle: "wallL",
+    family: "pitch",
     lockFirst: false,
     steps: [{ dx: -0.9, dy: 0.5, t: 0.22 }],
   },
   {
+    id: "pitchArrowL",
+    name: "Pitch Arrow",
+    arrow: [-0.85, -0.5],
+    blockStyle: "wallL",
+    family: "pitch",
+    lockFirst: false,
+    steps: [
+      { dx: -0.85, dy: 0.45, t: 0.16 },
+      { dx: -0.5, dy: 0.8, t: 0.2 },
+    ],
+  },
+  {
+    id: "pitchLeadL",
+    name: "Pitch Lead",
+    arrow: [-0.55, -0.4],
+    blockStyle: "wallL",
+    family: "pitch",
+    lockFirst: false,
+    steps: [
+      { dx: -0.55, dy: 0.7, t: 0.2 },
+      { dx: -0.4, dy: 0.85, t: 0.22 },
+    ],
+  },
+  {
     id: "sweepR",
-    name: "Sweep",
+    name: "Sweep Right",
     arrow: [1.15],
     blockStyle: "wallR",
+    family: "sweep",
     lockFirst: false,
     steps: [{ dx: 0.9, dy: 0.5, t: 0.22 }],
   },
   {
+    id: "sweepOzL",
+    name: "Sweep Outside Zone",
+    arrow: [-0.55, -0.7],
+    blockStyle: "wallL",
+    family: "sweep",
+    lockFirst: false,
+    steps: [
+      { dx: -0.55, dy: 0.65, t: 0.18 },
+      { dx: -0.7, dy: 0.85, t: 0.26 },
+    ],
+    altSteps: [
+      { dx: 0.55, dy: 0.65, t: 0.18 },
+      { dx: 0.7, dy: 0.85, t: 0.26 },
+    ],
+  },
+  {
     id: "river",
-    name: "River",
+    name: "River Right",
     arrow: [-0.4, 0.55, -0.25, 0.7],
     blockStyle: "river",
+    family: "river",
     lockFirst: true,
     steps: [
       { dx: -0.45, dy: 0.25, t: 0.14 },
@@ -60,10 +170,39 @@ export const OFF_PLAYS: readonly OffensePlay[] = [
     ],
   },
   {
+    id: "riverCounterR",
+    name: "River Counter",
+    arrow: [-0.4, 0.85],
+    blockStyle: "river",
+    family: "river",
+    lockFirst: true,
+    steps: [
+      { dx: -0.4, dy: 0.2, t: 0.14 },
+      { dx: 0.85, dy: 0.7, t: 0.22 },
+    ],
+  },
+  {
+    id: "riverStretchR",
+    name: "River Stretch",
+    arrow: [0.75, 0.85],
+    blockStyle: "river",
+    family: "river",
+    lockFirst: true,
+    steps: [
+      { dx: 0.75, dy: 0.35, t: 0.16 },
+      { dx: 0.85, dy: 0.7, t: 0.24 },
+    ],
+    altSteps: [
+      { dx: -0.7, dy: 0.25, t: 0.16 },
+      { dx: -0.55, dy: 0.5, t: 0.16 },
+    ],
+  },
+  {
     id: "diveL",
-    name: "Zig Zag",
+    name: "Zig Zag Left",
     arrow: [-0.45, 0.55, -0.5, 0.5, -0.35],
     blockStyle: "zigzag",
+    family: "zigzag",
     lockFirst: false,
     steps: [
       { dx: -0.42, dy: 0.72, t: 0.18 },
@@ -74,16 +213,109 @@ export const OFF_PLAYS: readonly OffensePlay[] = [
     ],
   },
   {
+    id: "zigzagPressL",
+    name: "Zig Zag Press",
+    arrow: [-0.9, -0.15],
+    blockStyle: "zigzag",
+    family: "zigzag",
+    lockFirst: false,
+    steps: [
+      { dx: -0.9, dy: 0.32, t: 0.16 },
+      { dx: -0.15, dy: 0.8, t: 0.22 },
+    ],
+  },
+  {
+    id: "zigzagSweepR",
+    name: "Zig Zag Sweep",
+    arrow: [0.9, 0.7],
+    blockStyle: "zigzag",
+    family: "zigzag",
+    lockFirst: false,
+    steps: [
+      { dx: 0.9, dy: 0.5, t: 0.22 },
+      { dx: 0.7, dy: 0.75, t: 0.2 },
+    ],
+  },
+  {
+    id: "zigzagFloodR",
+    name: "Zig Zag Flood",
+    arrow: [0.5, 0.35],
+    blockStyle: "zigzag",
+    family: "zigzag",
+    lockFirst: false,
+    steps: [
+      { dx: 0.5, dy: 0.6, t: 0.16 },
+      { dx: 0.35, dy: 0.9, t: 0.22 },
+    ],
+    altSteps: [
+      { dx: 0.85, dy: 0.45, t: 0.16 },
+      { dx: 0.5, dy: 0.8, t: 0.2 },
+    ],
+  },
+  {
+    id: "zigzagDelay",
+    name: "Zig Zag Delay",
+    arrow: [0.04, 0.08],
+    blockStyle: "zigzag",
+    family: "zigzag",
+    lockFirst: false,
+    steps: [
+      { dx: 0.04, dy: 0.12, t: 0.22 },
+      { dx: 0.08, dy: 0.75, t: 0.24 },
+    ],
+  },
+  {
     id: "wedgeL",
-    name: "Wedge",
+    name: "Wedge Left",
     arrow: [0.4, -1.35],
     blockStyle: "wedgeL",
+    family: "wedge",
     lockFirst: false,
     steps: [
       { dx: 0.45, dy: 0.12, t: 0.13 },
       { dx: -1.15, dy: 0.5, t: 0.2 },
       { dx: -0.85, dy: 0.75, t: 0.2 },
       { dx: -0.55, dy: 0.9, t: 0.18 },
+    ],
+  },
+  {
+    id: "wedgeCounterL",
+    name: "Wedge Counter",
+    arrow: [0.4, -0.85],
+    blockStyle: "wedgeL",
+    family: "wedge",
+    lockFirst: false,
+    steps: [
+      { dx: 0.4, dy: 0.2, t: 0.14 },
+      { dx: -0.85, dy: 0.7, t: 0.22 },
+    ],
+  },
+  {
+    id: "wedgeFloodL",
+    name: "Wedge Flood",
+    arrow: [-0.5, -0.35],
+    blockStyle: "wedgeL",
+    family: "wedge",
+    lockFirst: false,
+    steps: [
+      { dx: -0.5, dy: 0.6, t: 0.16 },
+      { dx: -0.35, dy: 0.9, t: 0.22 },
+    ],
+    altSteps: [
+      { dx: -0.35, dy: 0.55, t: 0.16 },
+      { dx: -0.4, dy: 0.9, t: 0.22 },
+    ],
+  },
+  {
+    id: "wedgeSweepL",
+    name: "Wedge Sweep",
+    arrow: [-0.9, -0.7],
+    blockStyle: "wedgeL",
+    family: "wedge",
+    lockFirst: false,
+    steps: [
+      { dx: -0.9, dy: 0.5, t: 0.22 },
+      { dx: -0.7, dy: 0.75, t: 0.2 },
     ],
   },
 ];
@@ -103,154 +335,6 @@ export const DEF_SCHEMES: readonly DefenseScheme[] = [
   { id: "stormBlitz", name: "Storm", depthLB: 4.2, depthDB: 9.5, cluster: "middle" },
   { id: "base", name: "Base", depthLB: 5, depthDB: 9, cluster: "spread" },
 ];
-
-export const ROUTE_TEMPLATES: Record<RouteTemplateId, readonly RouteStep[]> = {
-  ozR: [
-    { dx: 0.55, dy: 0.65, t: 0.18 },
-    { dx: 0.7, dy: 0.85, t: 0.26 },
-  ],
-  ozL: [
-    { dx: -0.55, dy: 0.65, t: 0.18 },
-    { dx: -0.7, dy: 0.85, t: 0.26 },
-  ],
-  blastR: [
-    { dx: 0.35, dy: 0.55, t: 0.16 },
-    { dx: 0.4, dy: 0.9, t: 0.22 },
-  ],
-  blastL: [
-    { dx: -0.35, dy: 0.55, t: 0.16 },
-    { dx: -0.4, dy: 0.9, t: 0.22 },
-  ],
-  arrowR: [
-    { dx: 0.85, dy: 0.45, t: 0.16 },
-    { dx: 0.5, dy: 0.8, t: 0.2 },
-  ],
-  arrowL: [
-    { dx: -0.85, dy: 0.45, t: 0.16 },
-    { dx: -0.5, dy: 0.8, t: 0.2 },
-  ],
-  needleL: [{ dx: -0.55, dy: 0.85, t: 0.2 }],
-  needleR: [{ dx: 0.55, dy: 0.85, t: 0.2 }],
-  sweepL: [
-    { dx: -0.9, dy: 0.5, t: 0.22 },
-    { dx: -0.7, dy: 0.75, t: 0.2 },
-  ],
-  sweepR: [
-    { dx: 0.9, dy: 0.5, t: 0.22 },
-    { dx: 0.7, dy: 0.75, t: 0.2 },
-  ],
-  stretchR: [
-    { dx: 0.75, dy: 0.35, t: 0.16 },
-    { dx: 0.85, dy: 0.7, t: 0.24 },
-  ],
-  stretchL: [
-    { dx: -0.75, dy: 0.35, t: 0.16 },
-    { dx: -0.85, dy: 0.7, t: 0.24 },
-  ],
-  counterR: [
-    { dx: -0.4, dy: 0.2, t: 0.14 },
-    { dx: 0.85, dy: 0.7, t: 0.22 },
-  ],
-  counterL: [
-    { dx: 0.4, dy: 0.2, t: 0.14 },
-    { dx: -0.85, dy: 0.7, t: 0.22 },
-  ],
-  floodR: [
-    { dx: 0.5, dy: 0.6, t: 0.16 },
-    { dx: 0.35, dy: 0.9, t: 0.22 },
-  ],
-  floodL: [
-    { dx: -0.5, dy: 0.6, t: 0.16 },
-    { dx: -0.35, dy: 0.9, t: 0.22 },
-  ],
-  diveL: [{ dx: -0.22, dy: 0.95, t: 0.28 }],
-  leadL: [
-    { dx: -0.55, dy: 0.7, t: 0.2 },
-    { dx: -0.4, dy: 0.85, t: 0.22 },
-  ],
-  plungeL: [
-    { dx: -0.12, dy: 0.3, t: 0.12 },
-    { dx: -0.5, dy: 0.95, t: 0.3 },
-  ],
-  delayMid: [
-    { dx: 0.04, dy: 0.12, t: 0.22 },
-    { dx: 0.08, dy: 0.75, t: 0.24 },
-  ],
-  pressL: [
-    { dx: -0.9, dy: 0.32, t: 0.16 },
-    { dx: -0.15, dy: 0.8, t: 0.22 },
-  ],
-  shortL: [{ dx: -0.4, dy: 0.72, t: 0.16 }],
-  shortCounterR: [
-    { dx: -0.3, dy: 0.18, t: 0.12 },
-    { dx: 0.7, dy: 0.65, t: 0.18 },
-  ],
-  flatArrowL: [
-    { dx: -0.7, dy: 0.25, t: 0.16 },
-    { dx: -0.55, dy: 0.5, t: 0.16 },
-  ],
-  /** Quarters clips, trimmed 10 yards past the LOS. */
-  bounceR: [
-    { dx: 0.84, dy: 0.91, t: 0.18 },
-    { dx: 0.92, dy: 1.36, t: 0.22 },
-  ],
-  cutbackR: [
-    { dx: -0.83, dy: 0.94, t: 0.16 },
-    { dx: 0.55, dy: 1.34, t: 0.22 },
-  ],
-};
-
-/** Dropped cells keep the stock steps. `altSteps` are the dashed preview only. */
-export const ROUTE_BOOK: RouteBook = {
-  blast: {
-    overloadBlitz: { stock: { primary: "ozR" }, flipped: { primary: "diveL" } },
-    prevent: {
-      stock: { primary: "arrowR", secondary: "needleL" },
-      flipped: { primary: "blastL", secondary: "blastR" },
-    },
-    wide: { stock: { primary: "ozR", secondary: "blastL" }, flipped: { primary: "leadL" } },
-    goalLine: { stock: { primary: "ozR", secondary: "sweepL" }, flipped: { primary: "plungeL" } },
-    cover4Quarters: { stock: { primary: "bounceR", secondary: "cutbackR" }, flipped: { primary: "blastL" } },
-  },
-  pitch: {
-    cover4Quarters: { stock: { primary: "arrowL" } },
-    overloadBlitz: { stock: { primary: "leadL" } },
-    prevent: { stock: { primary: "arrowL", secondary: "stretchR" } },
-  },
-  sweep: {
-    prevent: { flipped: { primary: "ozL", secondary: "ozR" } },
-    wide: { flipped: { primary: "stretchR" } },
-  },
-  river: {
-    cover4Quarters: { stock: { primary: "counterR" } },
-    overloadBlitz: { stock: { primary: "stretchR", secondary: "flatArrowL" } },
-    prevent: {
-      stock: { primary: "blastR", secondary: "arrowL" },
-      flipped: { primary: "arrowL", secondary: "arrowR" },
-    },
-    wide: { stock: { primary: "arrowR", secondary: "ozR" }, flipped: { primary: "counterR" } },
-    tight: { flipped: { primary: "stretchR" } },
-  },
-  zigzag: {
-    cover4Quarters: { stock: { primary: "pressL" }, flipped: { primary: "pressL" } },
-    overloadBlitz: { stock: { primary: "sweepR" } },
-    prevent: {
-      stock: { primary: "floodR", secondary: "arrowR" },
-      flipped: { primary: "delayMid" },
-    },
-    wide: { stock: { primary: "counterR" }, flipped: { primary: "arrowL", secondary: "blastR" } },
-    tight: { flipped: { primary: "sweepR" } },
-  },
-  wedge: {
-    cover4Quarters: { stock: { primary: "counterL" } },
-    prevent: {
-      stock: { primary: "floodL", secondary: "blastL" },
-      flipped: { primary: "blastL" },
-    },
-    tight: { stock: { primary: "sweepL" } },
-    goalLine: { stock: { primary: "sweepL", secondary: "counterL" } },
-  },
-};
 
 const STYLE_FLIP: Partial<Record<BlockStyle, BlockStyle>> = {
   wallL: "wallR",
@@ -285,27 +369,40 @@ function cloneSteps(steps: readonly RouteStep[]): RouteStep[] {
   return steps.map((step) => ({ ...step }));
 }
 
-/** Canvas `playBookKey`. `baseId` wins, so a mirror still finds the stock row. */
+/**
+ * Family for the block and coverage tweaks.
+ * `family` wins. Otherwise the id and name still name the old six rows.
+ */
 export function playBookKey(play: {
+  family?: PlayBookKey;
   id?: string;
   baseId?: string;
   name?: string;
   blockStyle?: string;
 } | null): PlayBookKey | "" {
   if (!play) return "";
+  if (play.family) return play.family;
   const id = String(play.baseId || play.id || "");
-  if (id === "blastR" || (play.name === "Blast" && !String(play.blockStyle || "").startsWith("wedge"))) return "blast";
-  if (id === "sweepL" || play.name === "Pitch") return "pitch";
-  if (id === "sweepR" || play.name === "Sweep") return "sweep";
-  if (id.startsWith("river") || play.name === "River") return "river";
-  if (id.startsWith("dive") || play.name === "Zig Zag") return "zigzag";
-  if (id.startsWith("wedge") || play.name === "Wedge" || String(play.blockStyle || "").startsWith("wedge")) return "wedge";
+  const name = String(play.name || "");
+  if (id.startsWith("blast") || id === "blastR" || (name.startsWith("Blast") && !String(play.blockStyle || "").startsWith("wedge"))) {
+    return "blast";
+  }
+  if (id === "sweepL" || id.startsWith("pitch") || name === "Pitch" || name.startsWith("Pitch ")) return "pitch";
+  if (id === "sweepR" || id.startsWith("sweep") || name === "Sweep" || name.startsWith("Sweep ")) return "sweep";
+  if (id.startsWith("river") || name === "River" || name.startsWith("River ")) return "river";
+  if (id === "diveL" || id.startsWith("zigzag") || id.startsWith("dive") || name === "Zig Zag" || name.startsWith("Zig Zag ")) {
+    return "zigzag";
+  }
+  if (id.startsWith("wedge") || name === "Wedge" || name.startsWith("Wedge ") || String(play.blockStyle || "").startsWith("wedge")) {
+    return "wedge";
+  }
   return "";
 }
 
 /**
- * River and Wedge follow the defense flip.
- * Every other book row follows the offense flip.
+ * River and Wedge tweaks follow the defense flip.
+ * Every other family follows the offense flip.
+ * This does not change the carrier steps.
  */
 export function cellFacing(play: OffensePlay, offenseFlipped: boolean, defenseFlipped: boolean): CellFacing {
   const key = playBookKey(play);
@@ -343,69 +440,31 @@ export function mirrorPlay(play: OffensePlay): OffensePlay {
   };
 }
 
-function keeperCell(play: OffensePlay, schemeId: string, facing: CellFacing): KeeperRoutes | null {
-  const key = playBookKey(play);
-  if (!key) return null;
-  const sheet = ROUTE_BOOK[key];
-  if (!sheet) return null;
-  const row = sheet[schemeId as DefenseSchemeId];
-  return row?.[facing] ?? null;
-}
-
-/** Primary replaces the carrier path. Secondary becomes preview-only `altSteps`. */
-export function applyKeeperRoutes(
-  play: OffensePlay,
-  schemeId: string,
-  offenseFlipped: boolean,
-  defenseFlipped: boolean,
-): OffensePlay {
-  const next: OffensePlay = {
-    ...play,
-    baseId: play.baseId || play.id,
-    steps: cloneSteps(play.steps),
-    arrow: [...play.arrow],
-    altSteps: null,
-  };
-  const cell = keeperCell(next, schemeId, cellFacing(next, offenseFlipped, defenseFlipped));
-  if (!cell) return next;
-  const primary = ROUTE_TEMPLATES[cell.primary];
-  if (!primary) return next;
-  next.steps = cloneSteps(primary);
-  next.arrow = primary.map((step) => step.dx || 0);
-  if (cell.secondary) {
-    const secondary = ROUTE_TEMPLATES[cell.secondary];
-    if (secondary) next.altSteps = cloneSteps(secondary);
-  }
-  return next;
-}
-
 export type PlayCallInput = {
   id: OffensePlayId | string;
   blockStyle?: BlockStyle;
+  family?: PlayBookKey;
   name?: string;
   arrow?: readonly number[];
   lockFirst?: boolean;
   steps?: readonly RouteStep[];
+  altSteps?: readonly RouteStep[] | null;
   baseId?: string;
 };
 
 /**
- * Stock row, then an optional mirror, then the keeper sheet.
- * The returned steps are a copy. `OFF_PLAYS` stays unchanged.
+ * Stock row, then an optional mirror.
+ * The returned steps are a copy of that play. The defense scheme is not consulted.
+ * `OFF_PLAYS` stays unchanged.
  */
-export function resolveCalledPlay(
-  play: PlayCallInput,
-  schemeId: string,
-  offenseFlipped: boolean,
-  defenseFlipped: boolean,
-): OffensePlay {
+export function resolveCalledPlay(play: PlayCallInput, offenseFlipped = false): OffensePlay {
   const stock = OFF_PLAYS.find((row) => row.id === play.id);
   const base: OffensePlay = stock
     ? {
         ...stock,
         steps: cloneSteps(stock.steps),
         arrow: [...stock.arrow],
-        altSteps: null,
+        altSteps: stock.altSteps ? cloneSteps(stock.altSteps) : null,
         baseId: stock.id,
       }
     : {
@@ -413,15 +472,74 @@ export function resolveCalledPlay(
         name: play.name ?? play.id,
         arrow: play.arrow ? [...play.arrow] : [],
         blockStyle: play.blockStyle ?? "tight",
+        family: play.family || playBookKey(play) || "blast",
         lockFirst: play.lockFirst ?? false,
         steps: cloneSteps(play.steps ?? []),
-        altSteps: null,
+        altSteps: play.altSteps ? cloneSteps(play.altSteps) : null,
         baseId: play.baseId ?? play.id,
       };
-  const sided = offenseFlipped ? mirrorPlay(base) : base;
-  return applyKeeperRoutes(sided, schemeId, offenseFlipped, defenseFlipped);
+  return offenseFlipped ? mirrorPlay(base) : base;
 }
 
 export function schemeById(id: string): DefenseScheme | null {
   return DEF_SCHEMES.find((scheme) => scheme.id === id) ?? null;
+}
+
+export type CallCategory = {
+  id: string;
+  name: string;
+  /** Indexes into `OFF_PLAYS` or `DEF_SCHEMES`. */
+  indexes: readonly number[];
+};
+
+const FAMILY_NAME: Record<PlayBookKey, string> = {
+  blast: "Blast",
+  pitch: "Pitch",
+  sweep: "Sweep",
+  river: "River",
+  zigzag: "Zig Zag",
+  wedge: "Wedge",
+};
+
+/** Offense categories follow the play family, in playbook order. */
+export function offenseCategories(): readonly CallCategory[] {
+  const order: PlayBookKey[] = [];
+  const buckets = new Map<PlayBookKey, number[]>();
+  OFF_PLAYS.forEach((play, index) => {
+    const bucket = buckets.get(play.family);
+    if (bucket) bucket.push(index);
+    else {
+      order.push(play.family);
+      buckets.set(play.family, [index]);
+    }
+  });
+  return order.map((id) => ({ id, name: FAMILY_NAME[id], indexes: buckets.get(id) ?? [] }));
+}
+
+const CLUSTER_NAME = {
+  spread: "Spread",
+  left: "Left",
+  right: "Right",
+  middle: "Middle",
+  wide: "Wide",
+} as const;
+
+/** Defense categories follow each scheme's alignment cluster, in scheme order. */
+export function defenseCategories(): readonly CallCategory[] {
+  const order: string[] = [];
+  const buckets = new Map<string, number[]>();
+  DEF_SCHEMES.forEach((scheme, index) => {
+    const id = scheme.cluster;
+    const bucket = buckets.get(id);
+    if (bucket) bucket.push(index);
+    else {
+      order.push(id);
+      buckets.set(id, [index]);
+    }
+  });
+  return order.map((id) => ({
+    id,
+    name: CLUSTER_NAME[id as keyof typeof CLUSTER_NAME] ?? id,
+    indexes: buckets.get(id) ?? [],
+  }));
 }
