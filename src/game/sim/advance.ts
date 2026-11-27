@@ -27,7 +27,7 @@ import { attackSign, downfieldDelta, furtherDownfield, readAttackNorth, shiftDow
 import { readPlaySide } from "./boot";
 import { playSideSign } from "./plays";
 import { consumeDefenseFinish, poseForReplay, readUserDefenderId, tickDefenseLive, userTackleScale, type DefenseStick } from "./defense";
-import { flushStanceReleases, releaseStance } from "./stance";
+import { applyDefenseChase, chaseEligible, flushStanceReleases, releaseStance } from "./stance";
 import type { AttackKind, BlockAssignment, BlockStyle, ContactResult, DefenseAssignment, PlayAssignment, RouteAssignment } from "./types";
 
 /** Canvas abandons a route when either stick axis passes this. */
@@ -40,6 +40,7 @@ const REPLAY_HORIZON = 10;
 const ROLE_SPEED: Record<string, number> = {
   OL: 8.8,
   TE: 8.7,
+  WR: 8.7,
   QB: 7.35,
   FB: 8.95,
   HB: 9,
@@ -494,8 +495,6 @@ function aimFor(
   vel: { vx: number; vy: number },
   style: ChaseStyle,
 ): Spot | null {
-  // Wide receivers keep the pre-snap spot. They are not blockers, and pursue would run them at the ball.
-  if (player.role === "WR") return { x: player.x, yard: player.yard };
   const assignment = player.assignment;
   if (isBlock(assignment)) return blockAim(assignment, player, players, carrier, los);
   if (isDefense(assignment)) {
@@ -868,7 +867,7 @@ function applyAssignmentRepulsion(
   };
   const defenders = players.filter((player) => player.team === "def");
   const blockers = players.filter(
-    (player) => player.role === "OL" || player.role === "TE" || player.role === "QB" || player.role === "FB",
+    (player) => player.role === "OL" || player.role === "TE" || player.role === "WR" || player.role === "QB" || player.role === "FB",
   );
   pack(defenders, (player) => player.id === userId);
   pack(blockers, (player) => steered.has(player.id));
@@ -894,7 +893,8 @@ function seek(player: Player, x: number, yard: number, dt: number, scale = 1) {
   player.yard = clamp(player.yard + (dy / dist) * stepLen, PLAY_MIN_YARD, PLAY_MAX_YARD);
   player.facingX = dx / dist;
   player.facingYard = dy / dist;
-  releaseStance(player);
+  // Chase players keep the stride pose. A halfback still drops the lineup pose on the first step.
+  if (!chaseEligible(player)) releaseStance(player);
 }
 
 function copyPose(from: Player, to: Player) {
@@ -953,6 +953,7 @@ function stepUserAfterWhistle(
     restorePlaces(held);
   }
   syncById(sim.players, assigned.players);
+  applyDefenseChase(assigned.players);
   flushStanceReleases();
   return input;
 }
@@ -1315,6 +1316,7 @@ export function stepAssignments(
   // Defense whistle: the user defender already moved. Do not run the CPU carrier.
   if (!(sim.playOver && playingDef)) step(sim, desired, dt);
   syncById(sim.players, assigned.players);
+  applyDefenseChase(assigned.players);
   if (!wasOver) recordReplay(sim, assigned, bounded, sim.playOver);
   flushStanceReleases();
   return desired;

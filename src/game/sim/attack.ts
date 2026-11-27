@@ -12,8 +12,9 @@ let north = true;
 /** Classic and high cameras. Quarter changes move this. A score does not. */
 let cameraNorth = true;
 /**
- * YOU starts as the home team. Away mirrors the attack, the camera, and the kit.
- * The stored `north` stays the game base so quarters and possession keep their sides.
+ * YOU starts as the home team. Away mirrors the attack and the kit, and the
+ * broadcast heading turns with that mirror. The stored `north` and `cameraNorth`
+ * stay the game base so quarters and possession keep their sides.
  */
 let youHome = true;
 let youHomeApplies = true;
@@ -28,6 +29,7 @@ function playingNorth(): boolean {
   return youHomeApplies && !youHome ? !north : north;
 }
 
+/** Quarter flips move `cameraNorth`. Away inverts the picture so the attack stays up the screen. */
 function cameraFacingNorth(): boolean {
   return youHomeApplies && !youHome ? !cameraNorth : cameraNorth;
 }
@@ -62,17 +64,19 @@ export function subscribeYouHome(listener: () => void) {
   };
 }
 
-export function setYouHome(on: boolean) {
-  if (youHome === on) return;
+export function setYouHome(on: boolean): boolean {
+  if (youHome === on) return false;
   youHome = on;
   notifyYouHome();
+  return youHomeApplies;
 }
 
 /** When off, the away choice does not mirror the field. Game and the other modes leave it on. */
-export function setYouHomeApplies(on: boolean) {
-  if (youHomeApplies === on) return;
+export function setYouHomeApplies(on: boolean): boolean {
+  if (youHomeApplies === on) return false;
   youHomeApplies = on;
   notifyYouHome();
+  return !youHome;
 }
 
 /** Possession direction before the home/away mirror. Home attacks this way in the first quarter. */

@@ -345,7 +345,7 @@ function takeDefender(
 function assignBlockJobs(ctx: FieldCtx, style: string) {
   const { blocks, defs, los, snap, side, rnd } = ctx;
   const ols = blocks.filter((player) => player.role === "OL").sort((a, b) => a.x - b.x);
-  const tes = blocks.filter((player) => player.role === "TE").sort((a, b) => a.x - b.x);
+  const tes = blocks.filter((player) => player.role === "TE" || player.role === "WR").sort((a, b) => a.x - b.x);
   const fbs = blocks.filter((player) => player.role === "FB").sort((a, b) => a.x - b.x);
   const qbs = blocks.filter((player) => player.role === "QB");
   const ordered = [...defs].sort((a, b) => a.x - b.x);
@@ -1922,7 +1922,7 @@ export function attachAssignments(
         manId: null,
         dbRole,
       });
-    } else if (player.role === "OL" || player.role === "TE" || player.role === "QB" || player.role === "FB") {
+    } else if (player.role === "OL" || player.role === "TE" || player.role === "WR" || player.role === "QB" || player.role === "FB") {
       blocks.push({
         id: player.id,
         role: player.role,

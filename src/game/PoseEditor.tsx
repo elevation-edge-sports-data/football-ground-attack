@@ -45,6 +45,10 @@ export const POSES = [
   "shake right",
   "hesitate",
   "2 point stance",
+  "Chase 1",
+  "Chase 2",
+  "WR Set 1",
+  "WR Set 2",
   "3 point stance",
   "block 1",
   "tackle 1",
@@ -59,6 +63,10 @@ type PoseId = (typeof POSES)[number];
 export function poseCarriesBall(pose: string): boolean {
   return (
     pose !== "2 point stance" &&
+    pose !== "Chase 1" &&
+    pose !== "Chase 2" &&
+    pose !== "WR Set 1" &&
+    pose !== "WR Set 2" &&
     pose !== "3 point stance" &&
     pose !== "block 1" &&
     pose !== "tackle 1" &&

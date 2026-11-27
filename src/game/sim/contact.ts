@@ -223,7 +223,7 @@ export function resolveBlockContact(
     return clock.last;
   }
 
-  const olOnDt = defender.role === "DT" && (blocker.role === "OL" || blocker.role === "TE" || blocker.role === "FB");
+  const olOnDt = defender.role === "DT" && (blocker.role === "OL" || blocker.role === "TE" || blocker.role === "WR" || blocker.role === "FB");
   const shedAt = olOnDt ? 2.1 : 1.15;
   let started: ContactResult | null = null;
   if (clock.engage <= 0 && clock.pushYards > shedAt) {

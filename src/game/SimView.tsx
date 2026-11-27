@@ -53,7 +53,7 @@ import { bindReplaySeek, clearReplayScrub, publishReplayScrub, shownReplaySample
 import { bindReplayToggle, clearReplayHeldRate, publishReplayTransport, readReplayHeldRate } from "./replayHold";
 import { replayFocus, replayFocusJump } from "./replayCamera";
 import { noteOpeningReplay, sampleReplay, sealOpeningReplay, stepAssignments } from "./sim/advance";
-import { stanceOf, stanceRevision, subscribeStances } from "./sim/stance";
+import { applyDefenseChase, stanceOf, stanceRevision, subscribeStances } from "./sim/stance";
 import { onFieldWidth, randomizeFieldForNewGame, subscribeFieldLook } from "./fieldLook";
 import { bootFullPlay, clockExpired, confirmPracticeRespot, gameEnded, markPlayOver, markSnap, movePracticeAim, onModeStage, onNextPlay, onReplayToggle, onReset, onRestart, practiceSpotAiming, previewRequested, readFirstDownYard, readMode, readPaused, readPendingFirstDownYard, readPendingLos, readPlaySide, readPractice, readProfile, seriesEnded, setPaused, setReplayFootage, setReplayMode, startNextPlay, takeStage, tickClock, toggleProfile } from "./sim/boot";
 import { beginDefenseHuddle, beginDefenseLive, readUserDefenderId, readUserDefPose, tickDefenseHuddle, type DefenseStick } from "./sim/defense";
@@ -1061,7 +1061,8 @@ export function SimView() {
           sealOpeningReplay(state, play);
           snapTapeOpening(state);
           play.snapped = true;
-          beginDefenseLive(play.players);
+          beginDefenseLive();
+          applyDefenseChase(play.players);
           poseShown.current = state.pose;
           setCarrierPose(state.pose);
           markSnap();
@@ -1075,6 +1076,7 @@ export function SimView() {
         sealOpeningReplay(state, play);
         snapTapeOpening(state);
         play.snapped = true;
+        applyDefenseChase(play.players);
         poseShown.current = state.pose;
         setCarrierPose(state.pose);
         markSnap();

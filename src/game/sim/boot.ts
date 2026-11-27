@@ -155,7 +155,7 @@ let openingProfile: Scoreboard["profile"] = "wings";
   // A fresh GAME ignores the saved side. Drill and practice keep it.
   if (sessionMode === "game") openingSide = rollPlaySide();
 }
-setYouHomeApplies(true);
+if (setYouHomeApplies(true)) yawFreeCamHalfTurn();
 let practicePlay = 0;
 let practiceScheme = 0;
 let practiceSpotX = FIELD.width * 0.5;
@@ -338,12 +338,13 @@ function prepareGameSideStage() {
 /**
  * Swaps whether YOU is home or away.
  * Kits, banner labels, and the controlled side stay put.
- * The lineup, play art, and camera turn around with the attack.
+ * The lineup and play art turn around with the attack. Classic, High, and
+ * Freestyle turn with them so the attack stays up the screen.
  * A snapped drill or game play runs to the whistle. Home/Away waits until then.
  */
 export function toggleYouHome() {
   if ((sessionMode === "drill" || sessionMode === "game") && !board.awaitSnap && !board.over) return;
-  setYouHome(!readYouHome());
+  if (setYouHome(!readYouHome())) yawFreeCamHalfTurn();
   if (sessionMode === "game") prepareGameSideStage();
   publish();
   queueStage();
@@ -594,7 +595,7 @@ export function setSessionMode(next: SessionMode) {
   } else if (sessionMode !== "practice") {
     resetMatchHud();
     sessionMode = mode;
-    setYouHomeApplies(true);
+    if (setYouHomeApplies(true)) yawFreeCamHalfTurn();
     if (mode === "game") {
       const kicked = rollPlaySide();
       board = { ...board, side: kicked };
@@ -608,7 +609,7 @@ export function setSessionMode(next: SessionMode) {
   }
   clearSittingStats(true);
   sessionMode = mode;
-  setYouHomeApplies(true);
+  if (setYouHomeApplies(true)) yawFreeCamHalfTurn();
   if (mode === "game" && gameQ1Side == null) {
     const kicked = rollPlaySide();
     board = { ...board, side: kicked };
@@ -1458,7 +1459,7 @@ export function buildPlay(call: PlacementCall): { sim: Sim; assigned: AssignedPl
   const assigned = attachAssignments(setup, lined);
   applyPresnapLook(assigned, setup.los);
   spreadInteriorDefense(assigned);
-  applyPresnapStances(assigned.players);
+  applyPresnapStances(assigned.players, assigned.snapX);
   orientLineup(assigned.players, setup.los);
   const sim = createPlaySim(lined);
   sim.players = assigned.players;
@@ -1519,7 +1520,7 @@ export function previewSnapDiagram(playIndex: number, schemeIndex: number, los: 
     const assigned = attachAssignments(setup, call);
     applyPresnapLook(assigned, setup.los);
     spreadInteriorDefense(assigned);
-    applyPresnapStances(assigned.players);
+    applyPresnapStances(assigned.players, assigned.snapX);
     orientLineup(assigned.players, setup.los);
     return playDiagram(assigned, setup.los, assigned.snapX);
   } finally {

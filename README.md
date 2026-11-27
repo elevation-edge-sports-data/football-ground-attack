@@ -21,7 +21,7 @@ Not affiliated with, endorsed by, or licensed by any league or team.
 - One defensive back lines up on the snap. Three defensive backs span 3.3 times the distance between the hashes. Four keep those outside spots. Depth by count is unchanged.
 - Defensive backs are limited to 5.
 - Fullbacks use only slots 1, 3, and 5 and are limited to 3. The quarterback stands 1.5 yards off the line.
-- Offense personnel includes WR, 0–5, on the same 10-player cap as OL, TE, FB, and QB. Each wide receiver stands in a 2-point stance, anywhere from one spot outside the outer OL or TE to the sideline, either 0.5 or 1.5 yards behind the line of scrimmage. Tight ends plus wide receivers on one side of the snap stay within 4 of the other side.
+- Offense personnel includes WR, 0–5, on the same 10-player cap as OL, TE, FB, and QB. Each wide receiver right of the snap stands in WR Set 1, and each one left of the snap stands in WR Set 2, anywhere from one spot outside the outer OL or TE to the sideline, either 0.5 or 1.5 yards behind the line of scrimmage. Tight ends plus wide receivers on one side of the snap stay within 4 of the other side.
 - The runner path trail keeps a constant screen thickness when the browser zooms the page.
 - The scoring HUD sits at the top left, just under the uniform banner.
 - Replay keeps the start of each play, including the pre-snap 2-point and 3-point stances. The length cap still drops later frames.

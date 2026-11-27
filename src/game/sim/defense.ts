@@ -13,7 +13,7 @@ import type { Player } from "../sim";
 import { contactOf } from "./contact";
 import { bodyTravelScale, readPlaySpeed } from "./tuning";
 import { attackSign, downfieldDelta, shiftDownfield } from "./attack";
-import { flushStanceReleases, releaseStance, stanceOf } from "./stance";
+import { stanceOf } from "./stance";
 import type { BlockAssignment, PlayAssignment } from "./types";
 
 const SPRINT_MULT = 1.38;
@@ -433,7 +433,7 @@ export function tickDefenseHuddle(players: readonly DefenseBody[], hold: Defense
   return "hold";
 }
 
-export function beginDefenseLive(players: readonly DefenseBody[]) {
+export function beginDefenseLive() {
   clearAttack();
   whiffLeft = 0;
   finished = false;
@@ -444,9 +444,6 @@ export function beginDefenseLive(players: readonly DefenseBody[]) {
   wrapEdge = false;
   punchEdge = false;
   changeDown = true;
-  const me = current(players);
-  if (me) releaseStance(me);
-  flushStanceReleases();
 }
 
 function finishPlay(fumble: boolean) {
@@ -811,7 +808,6 @@ export function tickDefenseLive(
       const uy = hold.yard / Math.max(1, stickMag);
       slide(me, ux * speed, uy * speed, dt, los, false);
       if (!strafeNow && speed > 0.45) face(me, ux, uy);
-      releaseStance(me);
     }
   }
   return result();
@@ -916,7 +912,7 @@ export function defenseSelfCheck() {
     controlled: true,
     hop: 0,
   };
-  beginDefenseLive(roster);
+  beginDefenseLive();
   tickDefenseLive(roster, carrier, idleStick, 0.016, 50);
   tickDefenseLive(roster, carrier, { ...idleStick, changeOn: true }, 0.016, 50);
   if (readUserDefenderId() !== "lb-0") throw new Error("live switch takes the interior linebacker");
@@ -981,7 +977,7 @@ export function defenseSelfCheck() {
     hop: 0,
   };
   seatDefender(live);
-  beginDefenseLive(live);
+  beginDefenseLive();
   tickDefenseLive(live, runner, idleStick, 0.016, 50);
   tickDefenseLive(live, runner, { ...idleStick, changeOn: true, x: -1 }, 0.016, 50);
   if (readUserDefenderId() !== "db-1") throw new Error("auto switch takes the nearer interior DB");
@@ -1042,7 +1038,7 @@ export function defenseSelfCheck() {
     body("db-5", "DB", 37.5, 63, "FS"),
   ];
   seatDefender(chase);
-  beginDefenseLive(chase);
+  beginDefenseLive();
   const past: Player = { ...runner, id: "hb-2", x: 37, yard: 80 };
   tickDefenseLive(chase, past, idleStick, 0.016, 50);
   tickDefenseLive(chase, past, { ...idleStick, changeOn: true, x: 1 }, 0.016, 50);

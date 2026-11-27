@@ -289,9 +289,15 @@ function driveScripted(
   orbit.enabled = false;
   const subject = { x: followTarget.x, y: followTarget.y, z: followTarget.z };
   const want = chaseForward(followTarget.facingX, followTarget.facingYard);
-  const headingK = snap ? 1 : 1 - Math.exp(-2.4 * step);
-  chase.x += (want.x - chase.x) * headingK;
-  chase.z += (want.z - chase.z) * headingK;
+  const aligned = chase.x * want.x + chase.z * want.z;
+  if (aligned < 0) {
+    chase.x = want.x;
+    chase.z = want.z;
+  } else {
+    const headingK = snap ? 1 : 1 - Math.exp(-2.4 * step);
+    chase.x += (want.x - chase.x) * headingK;
+    chase.z += (want.z - chase.z) * headingK;
+  }
   const heading = Math.hypot(chase.x, chase.z) || 1;
   chase.x /= heading;
   chase.z /= heading;
@@ -546,6 +552,10 @@ export function CameraRig() {
     orbit.target.set(followTarget.x, followTarget.y, followTarget.z);
     orbit.enableDamping = false;
     orbit.enablePan = false;
+    // Wheel zoom is the canvas listener below. Modes turn this back on for
+    // middle-button and pinch dolly. The listener runs first and stops the event
+    // so OrbitControls does not dolly again.
+    orbit.enableZoom = false;
     orbit.minDistance = 2;
     orbit.maxDistance = 260;
     orbit.minPolarAngle = MIN_PITCH;
@@ -606,8 +616,8 @@ export function CameraRig() {
       keys.current.clear();
       replayHeld().clear();
     };
-    // Cursor position picks page zoom or scene zoom. A focused canvas must not keep
-    // the wheel after the pointer has moved onto the HUD, the banner, or the personnel buttons.
+    // Pause and pre-snap hold a still picture. The first look turns the orbit on.
+    // Replay and tape keep their own seating.
     const armSceneLook = () => {
       if (replayCam.on || readTapeOn()) return;
       if (!readAwaitSnap() && !readPaused()) return;
@@ -615,16 +625,12 @@ export function CameraRig() {
       orbit.enableZoom = true;
       orbit.enableRotate = !practiceSpotAiming();
     };
+    // HUD controls sit above the canvas with pointer-events:auto, so they never
+    // reach this listener and the browser can zoom the page. Replay and tape keep
+    // OrbitControls zoom. A disabled orbit is a scripted camera.
     const onWheel = (event: WheelEvent) => {
-      const overScene = cursorOverScene(event.clientX, event.clientY, gl.domElement);
-      const target = event.target;
-      const aimedAtCanvas = target === gl.domElement || (target instanceof Node && gl.domElement.contains(target));
-      if (!overScene) {
-        if (aimedAtCanvas) event.stopImmediatePropagation();
-        return;
-      }
       armSceneLook();
-      if (aimedAtCanvas || replayCam.on || readTapeOn() || !orbit.enabled || !orbit.enableZoom) return;
+      if (replayCam.on || readTapeOn() || !orbit.enabled || !orbit.enableZoom) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       dollyWheel(orbit, event.deltaY);
@@ -634,16 +640,17 @@ export function CameraRig() {
       if (!cursorOverScene(event.clientX, event.clientY, gl.domElement)) return;
       armSceneLook();
     };
+    const canvas = gl.domElement;
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     window.addEventListener("blur", clear);
-    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    canvas.addEventListener("wheel", onWheel, { capture: true, passive: false });
     window.addEventListener("pointerdown", onPointerDown, { capture: true });
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", clear);
-      window.removeEventListener("wheel", onWheel, { capture: true });
+      canvas.removeEventListener("wheel", onWheel, { capture: true });
       window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       orbit.dispose();
       controls.current = null;
@@ -660,6 +667,7 @@ export function CameraRig() {
       orbit.enabled = true;
       orbit.enablePan = false;
       orbit.enableRotate = true;
+      orbit.enableZoom = true;
       driveReplay(cam, orbit, dt);
       return;
     }

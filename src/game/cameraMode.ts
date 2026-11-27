@@ -222,9 +222,9 @@ function wrapCamTheta(theta: number) {
 }
 
 /**
- * Quarter flips turn the field around. Freestyle keeps the same view by
- * adding half a turn. Phi, radius, and a panned target stay put.
- * Possession changes that do not come through the quarter flip do not call this.
+ * Quarter flips and the Home/Away mirror turn the field around. Freestyle keeps
+ * the same view by adding half a turn. Phi, radius, and a panned target stay put.
+ * A drill turnover flips the stored heading and does not call this.
  */
 export function yawFreeCamHalfTurn() {
   freeCam.theta = wrapCamTheta(freeCam.theta + Math.PI);
