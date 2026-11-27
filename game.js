@@ -5736,6 +5736,24 @@ function remaining(group) {
 		me.y = clamp(me.y, Math.max(0, playStartYard - 12), Field.bodyCapY);
 		me._userCtrl = 0.35;
 	}
+	const CLEAR_LANE_MARGIN = 2.5;
+	const CLEAR_LANE_AHEAD = 10;
+	const CLEAR_LANE_LAT = 6;
+	function clearLaneStick(x, sdx, nearest, nd) {
+		const roomLeft = x - fieldLeft();
+		const roomRight = fieldRight() - x;
+		let inbound = 0;
+		if (roomLeft < CLEAR_LANE_MARGIN) inbound = 1;
+		else if (roomRight < CLEAR_LANE_MARGIN) inbound = -1;
+		const towardSideline = inbound !== 0 && sdx * inbound < 0;
+		if (towardSideline && nearest && nd < 4.4) return sdx;
+		if (inbound !== 0) {
+			const room = inbound > 0 ? roomLeft : roomRight;
+			return inbound * Math.min(0.9, 0.25 + (CLEAR_LANE_MARGIN - room) * 0.35);
+		}
+		if (!(nearest && nd < 4.4)) return 0;
+		return sdx;
+	}
 	function cpuOffenseDrive(dt, spd) {
 		if (!rb) return;
 		let useScript = scriptIndex < scriptSteps.length;
@@ -5753,7 +5771,7 @@ function remaining(group) {
 			const side = playSideSign();
 			sdx = side * 0.2;
 			sdy = 1;
-			let nearest = null, nd = 99;
+			let nearest = null, nd = 99, front = false;
 			for (const def of defenders) {
 				if (def.pancaked || def.state === "whiff") continue;
 				const dd = dist(def, rb);
@@ -5761,11 +5779,14 @@ function remaining(group) {
 					nd = dd;
 					nearest = def;
 				}
+				const ahead = def.y - rb.y;
+				if (ahead > -1 && ahead < CLEAR_LANE_AHEAD && Math.abs(def.x - rb.x) < CLEAR_LANE_LAT) front = true;
 			}
 			if (nearest && nd < 4.4) {
 				const away = Math.sign(rb.x - nearest.x) || side;
 				sdx += away * (nd < 2.15 ? 1.2 : 0.72);
 			}
+			if (!front) sdx = clearLaneStick(rb.x, sdx, nearest, nd);
 			if (nd > 6) spd *= 1.12;
 			const mag = Math.hypot(sdx, sdy) || 1;
 			sdx /= mag;

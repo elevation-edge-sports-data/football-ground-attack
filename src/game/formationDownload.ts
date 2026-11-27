@@ -3,9 +3,9 @@ export function formationDownloadBody(data: unknown): string {
   return JSON.stringify(data, null, 2) + "\n";
 }
 
-/** `formation-frame-0.json` for frame 0. */
+/** `football-frame-0.json` for frame 0. */
 export function formationDownloadName(frame: number): string {
-  return `formation-frame-${frame}.json`;
+  return `football-frame-${frame}.json`;
 }
 
 function saveBlob(body: string, filename: string): void {
@@ -24,9 +24,9 @@ export function downloadFormationFrame(frame: { frame: number }): void {
   saveBlob(formationDownloadBody(frame), formationDownloadName(frame.frame));
 }
 
-/** `replay-12-40.json` for frames 12 through 40. */
+/** `football-replay-12-40.json` for frames 12 through 40. */
 export function replayDownloadName(first: number, last: number): string {
-  return `replay-${first}-${last}.json`;
+  return `football-replay-${first}-${last}.json`;
 }
 
 /** Download a marked range. The file is an array of formation frames. */

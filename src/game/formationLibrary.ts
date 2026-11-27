@@ -6,7 +6,8 @@
  * Football spots are field x and yard (north), not rink x/z. yaw 0 faces north.
  * side is off or def. role is a personnel group. The ball replaces the puck.
  */
-import type { PersonnelGroup } from "./sim/types";
+import type { CarrierAction, ScriptAction } from "./carrierPose";
+import type { PersonnelCounts, PersonnelGroup } from "./sim/types";
 
 export type FormationRole = PersonnelGroup;
 
@@ -37,6 +38,58 @@ export type FormationSide = {
   players: FormationPlayer[];
 };
 
+/** Kit id plus the helmet, jersey, and pants a side was wearing. */
+export type ReplayKitSnapshot = {
+  id: number;
+  helmet: string;
+  jersey: string;
+  pants: string;
+};
+
+/**
+ * Rules recorded with a tape frame.
+ * A download writes this on the first frame of a range, and on a single frame.
+ */
+export type ReplaySettingsSnapshot = {
+  tuning: {
+    you: number;
+    mates: number;
+    cpu: number;
+    speed: number;
+    breakBlock: number;
+    breakTackle: number;
+  };
+  personnel: PersonnelCounts;
+  mode: "drill" | "practice" | "game";
+  side: "off" | "def";
+  profile?: "wings" | "independent" | "classic";
+  kits: {
+    off: ReplayKitSnapshot;
+    def: ReplayKitSnapshot;
+  };
+  board: {
+    youScore: number;
+    cpuScore: number;
+    quarter: number;
+    clock: number;
+    downText: string;
+    ballOn: number;
+    playName: string;
+    schemeName: string;
+  };
+};
+
+/** Carrier motion recorded with a tape frame. A download keeps every frame. */
+export type ReplayMotionSnapshot = {
+  pose: string;
+  action: CarrierAction;
+  scriptKind: ScriptAction | null;
+  diveRecover: number;
+  diveChain: boolean;
+  jukeChain: "jukeL" | "jukeR" | null;
+  moveSpent: CarrierAction | null;
+};
+
 /** One saved frame. userId is a roster index. controlledId is a player id. */
 export type FormationFrame = {
   frame: number;
@@ -45,6 +98,10 @@ export type FormationFrame = {
   controlledId?: string;
   original: FormationSide;
   adjusted: FormationSide;
+  /** Present on the first frame of a download. Recorded with that frame, not at download time. */
+  settings?: ReplaySettingsSnapshot;
+  /** Present on every downloaded frame. Absent on files saved before this field. */
+  motion?: ReplayMotionSnapshot;
 };
 
 export type FormationView = "original" | "adjusted";
@@ -148,6 +205,185 @@ function asSide(v: unknown): FormationSide | null {
   return { ball: { x, yard, y, owner }, players };
 }
 
+function asRecord(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  return v as Record<string, unknown>;
+}
+
+const TUNING_KEYS = ["you", "mates", "cpu", "speed", "breakBlock", "breakTackle"] as const;
+const PERSONNEL_KEYS = ["ol", "fb", "te", "wr", "qb", "hb", "dt", "lb", "db"] as const satisfies readonly (keyof PersonnelCounts)[];
+const CARRIER_ACTIONS = [
+  "carry",
+  "jukeL",
+  "jukeR",
+  "stiffL",
+  "stiffR",
+  "truck",
+  "hurdle",
+  "hurdleL",
+  "hurdleR",
+  "shakeL",
+  "shakeR",
+  "hesitate left",
+  "hesitate right",
+  "spin",
+  "spinL",
+  "spinR",
+  "sprint",
+  "dive",
+] as const satisfies readonly CarrierAction[];
+const SCRIPT_KINDS = ["shakeL", "shakeR", "hesitate left", "hesitate right", "spinL", "spinR"] as const satisfies readonly ScriptAction[];
+
+function isCarrierAction(v: unknown): v is CarrierAction {
+  return typeof v === "string" && (CARRIER_ACTIONS as readonly string[]).includes(v);
+}
+
+function asTuning(v: unknown): ReplaySettingsSnapshot["tuning"] | null {
+  const row = asRecord(v);
+  if (!row) return null;
+  const tuning = {} as ReplaySettingsSnapshot["tuning"];
+  for (const key of TUNING_KEYS) {
+    const value = num(row[key]);
+    if (value === null) return null;
+    tuning[key] = value;
+  }
+  return tuning;
+}
+
+function asPersonnel(v: unknown): PersonnelCounts | null {
+  const row = asRecord(v);
+  if (!row) return null;
+  const counts = {} as PersonnelCounts;
+  for (const key of PERSONNEL_KEYS) {
+    const value = num(row[key]);
+    if (value === null) return null;
+    counts[key] = value;
+  }
+  return counts;
+}
+
+function asMode(v: unknown): ReplaySettingsSnapshot["mode"] | null {
+  if (v === "drill" || v === "practice" || v === "game") return v;
+  return null;
+}
+
+function asSquad(v: unknown): "off" | "def" | null {
+  if (v === "off" || v === "def") return v;
+  return null;
+}
+
+/** Missing is allowed. A present value outside the three profiles rejects the snapshot. */
+function asProfile(v: unknown): "wings" | "independent" | "classic" | undefined | null {
+  if (v == null) return undefined;
+  if (v === "wings" || v === "independent" || v === "classic") return v;
+  return null;
+}
+
+function asKit(v: unknown): ReplayKitSnapshot | null {
+  const row = asRecord(v);
+  if (!row) return null;
+  const id = num(row.id);
+  if (id === null || typeof row.helmet !== "string" || typeof row.jersey !== "string" || typeof row.pants !== "string") {
+    return null;
+  }
+  return { id, helmet: row.helmet, jersey: row.jersey, pants: row.pants };
+}
+
+function asBoard(v: unknown): ReplaySettingsSnapshot["board"] | null {
+  const row = asRecord(v);
+  if (!row) return null;
+  const youScore = num(row.youScore);
+  const cpuScore = num(row.cpuScore);
+  const quarter = num(row.quarter);
+  const clock = num(row.clock);
+  const ballOn = num(row.ballOn);
+  const downText = typeof row.downText === "string" ? row.downText : null;
+  const playName = typeof row.playName === "string" ? row.playName : null;
+  const schemeName = typeof row.schemeName === "string" ? row.schemeName : null;
+  if (
+    youScore === null ||
+    cpuScore === null ||
+    quarter === null ||
+    clock === null ||
+    ballOn === null ||
+    downText === null ||
+    playName === null ||
+    schemeName === null
+  ) {
+    return null;
+  }
+  return { youScore, cpuScore, quarter, clock, downText, ballOn, playName, schemeName };
+}
+
+/** Absent is allowed. A present value of the wrong shape rejects the frame. */
+function asSettings(v: unknown): ReplaySettingsSnapshot | undefined | null {
+  if (v == null) return undefined;
+  const row = asRecord(v);
+  if (!row) return null;
+  const tuning = asTuning(row.tuning);
+  const personnel = asPersonnel(row.personnel);
+  const mode = asMode(row.mode);
+  const side = asSquad(row.side);
+  const profile = asProfile(row.profile);
+  const kits = asRecord(row.kits);
+  const off = kits ? asKit(kits.off) : null;
+  const def = kits ? asKit(kits.def) : null;
+  const board = asBoard(row.board);
+  if (!tuning || !personnel || !mode || !side || profile === null || !off || !def || !board) return null;
+  return {
+    tuning,
+    personnel,
+    mode,
+    side,
+    ...(profile !== undefined ? { profile } : {}),
+    kits: { off, def },
+    board,
+  };
+}
+
+function asScriptKind(v: unknown): ScriptAction | null | false {
+  if (v === null) return null;
+  if (typeof v === "string" && (SCRIPT_KINDS as readonly string[]).includes(v)) return v as ScriptAction;
+  return false;
+}
+
+function asJukeChain(v: unknown): "jukeL" | "jukeR" | null | false {
+  if (v === null) return null;
+  if (v === "jukeL" || v === "jukeR") return v;
+  return false;
+}
+
+function asNullableAction(v: unknown): CarrierAction | null | false {
+  if (v === null) return null;
+  return isCarrierAction(v) ? v : false;
+}
+
+/** Absent is allowed. A present value of the wrong shape rejects the frame. */
+function asMotion(v: unknown): ReplayMotionSnapshot | undefined | null {
+  if (v == null) return undefined;
+  const row = asRecord(v);
+  if (!row) return null;
+  const pose = typeof row.pose === "string" ? row.pose : null;
+  const action = isCarrierAction(row.action) ? row.action : null;
+  const scriptKind = asScriptKind(row.scriptKind);
+  const diveRecover = num(row.diveRecover);
+  const diveChain = typeof row.diveChain === "boolean" ? row.diveChain : null;
+  const jukeChain = asJukeChain(row.jukeChain);
+  const moveSpent = asNullableAction(row.moveSpent);
+  if (
+    pose === null ||
+    action === null ||
+    scriptKind === false ||
+    diveRecover === null ||
+    diveChain === null ||
+    jukeChain === false ||
+    moveSpent === false
+  ) {
+    return null;
+  }
+  return { pose, action, scriptKind, diveRecover, diveChain, jukeChain, moveSpent };
+}
+
 function asFrame(v: unknown): FormationFrame | null {
   if (!v || typeof v !== "object") return null;
   const f = v as Record<string, unknown>;
@@ -159,6 +395,9 @@ function asFrame(v: unknown): FormationFrame | null {
   const userId = optionalNum(f.userId);
   const controlledId = f.controlledId == null ? undefined : asId(f.controlledId);
   if (controlledId === null) return null;
+  const settings = asSettings(f.settings);
+  const motion = asMotion(f.motion);
+  if (settings === null || motion === null) return null;
   return {
     frame,
     time,
@@ -166,6 +405,8 @@ function asFrame(v: unknown): FormationFrame | null {
     ...(controlledId !== undefined ? { controlledId } : {}),
     original,
     adjusted,
+    ...(settings !== undefined ? { settings } : {}),
+    ...(motion !== undefined ? { motion } : {}),
   };
 }
 

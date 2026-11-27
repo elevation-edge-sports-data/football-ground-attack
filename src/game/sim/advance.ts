@@ -1083,6 +1083,27 @@ export function sampleReplay(frames: readonly ReplayFrame[], age: number): Repla
   };
 }
 
+const CLEAR_LANE_MARGIN = 2.5;
+const CLEAR_LANE_AHEAD = 10;
+const CLEAR_LANE_LAT = 6;
+
+function clearLaneStick(x: number, stickX: number, nearest: number): number {
+  const width = readFieldWidth();
+  const roomLeft = x;
+  const roomRight = width - x;
+  let inbound = 0;
+  if (roomLeft < CLEAR_LANE_MARGIN) inbound = 1;
+  else if (roomRight < CLEAR_LANE_MARGIN) inbound = -1;
+  const towardSideline = inbound !== 0 && stickX * inbound < 0;
+  if (towardSideline && nearest < 4.4) return stickX;
+  if (inbound !== 0) {
+    const room = inbound > 0 ? roomLeft : roomRight;
+    return inbound * Math.min(0.9, 0.25 + (CLEAR_LANE_MARGIN - room) * 0.35);
+  }
+  if (!(nearest < 4.4)) return 0;
+  return stickX;
+}
+
 /**
  * Offense runs the called route, then the canvas post-script drive, when the user is on defense.
  * The route cursor itself stays in `desiredCarrierInput`.
@@ -1096,10 +1117,12 @@ function cpuCarry(assigned: AssignedPlay, aimed: Input): Input {
   // archive/v10/game.js 5753–5772. Play-side drift, then bend off the nearest
   // live defender inside 4.4 yards. Clear of 6 yards is the small 1.12 gear.
   // Step clamps a stick at 1, so that gear is the sprint flag.
+  // A clear front lane drops the drift and stays 2.5 yards inside either sideline.
   let x = side * 0.2;
   let yard = attackSign();
   let nearest = Infinity;
   let nearestX = carrier.x;
+  let front = false;
   for (const player of assigned.players) {
     if (player.team !== "def") continue;
     const clock = contactOf(player);
@@ -1110,11 +1133,14 @@ function cpuCarry(assigned: AssignedPlay, aimed: Input): Input {
       nearest = gap;
       nearestX = player.x;
     }
+    const ahead = downfieldDelta(player.yard, carrier.yard);
+    if (ahead > -1 && ahead < CLEAR_LANE_AHEAD && Math.abs(player.x - carrier.x) < CLEAR_LANE_LAT) front = true;
   }
   if (nearest < 4.4) {
     const away = Math.sign(carrier.x - nearestX) || side;
     x += away * (nearest < 2.15 ? 1.2 : 0.72);
   }
+  if (!front) x = clearLaneStick(carrier.x, x, nearest);
   const mag = Math.hypot(x, yard) || 1;
   return { x: x / mag, yard: yard / mag, action: "carry", sprint: nearest > 6 };
 }

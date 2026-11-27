@@ -6,11 +6,21 @@
  */
 import { clamp, playMaxX, PLAY_MAX_YARD, PLAY_MIN_X, PLAY_MIN_YARD } from "../field/spec";
 import { yawFromFacing } from "./frame";
-import type { FormationFrame, FormationPlayer, FormationRole, FormationSide } from "./formationLibrary";
-import { readPlaySide } from "./sim/boot";
+import type {
+  FormationFrame,
+  FormationPlayer,
+  FormationRole,
+  FormationSide,
+  ReplayKitSnapshot,
+  ReplayMotionSnapshot,
+  ReplaySettingsSnapshot,
+} from "./formationLibrary";
+import { readBoard, readMode, readPlaySide } from "./sim/boot";
 import { poseForReplay } from "./sim/defense";
+import { readPersonnel } from "./sim/personnel";
+import { readTuning } from "./sim/tuning";
 import { BALL_CARRY_Y, type Sim } from "./sim";
-import { PLAYER_NUMBERS } from "./uniforms";
+import { getUniformSelection, kitById, PLAYER_NUMBERS } from "./uniforms";
 
 export const TAPE_HZ = 60;
 export const TAPE_SECONDS = 30;
@@ -47,6 +57,10 @@ export type TapeFrame = {
   opening?: boolean;
   /** Armed play this frame belongs to. */
   playId?: number;
+  /** Rules at this frame. A download emits the first frame of a range only. */
+  settings?: ReplaySettingsSnapshot;
+  /** Carrier motion at this frame. A download keeps every frame. */
+  motion?: ReplayMotionSnapshot;
 };
 
 /** -2 and 2 are the triggers. -1 and 1 are the bumpers. */
@@ -201,6 +215,64 @@ export function tapeFrame(): TapeFrame | null {
   return play[tapeFrameIndex()] ?? null;
 }
 
+function kitSnapshot(id: number): ReplayKitSnapshot {
+  const kit = kitById(id);
+  return {
+    id: kit.id,
+    helmet: kit.helmet,
+    jersey: kit.jersey,
+    pants: kit.pants,
+  };
+}
+
+/** Rules at this sim frame. A later slider change does not rewrite frames already stored. */
+function captureSettings(): ReplaySettingsSnapshot {
+  const tuning = readTuning();
+  const personnel = readPersonnel();
+  const board = readBoard();
+  const kits = getUniformSelection();
+  return {
+    tuning: {
+      you: tuning.you,
+      mates: tuning.mates,
+      cpu: tuning.cpu,
+      speed: tuning.speed,
+      breakBlock: tuning.breakBlock,
+      breakTackle: tuning.breakTackle,
+    },
+    personnel: { ...personnel },
+    mode: readMode(),
+    side: readPlaySide(),
+    profile: board.profile,
+    kits: {
+      off: kitSnapshot(kits.offId),
+      def: kitSnapshot(kits.defId),
+    },
+    board: {
+      youScore: board.youScore,
+      cpuScore: board.cpuScore,
+      quarter: board.quarter,
+      clock: board.clock,
+      downText: board.downText,
+      ballOn: board.ballOn,
+      playName: board.playName,
+      schemeName: board.schemeName,
+    },
+  };
+}
+
+function captureMotion(sim: Sim): ReplayMotionSnapshot {
+  return {
+    pose: sim.pose,
+    action: sim.action,
+    scriptKind: sim.scriptKind,
+    diveRecover: sim.diveRecover,
+    diveChain: sim.diveChain,
+    jukeChain: sim.jukeChain,
+    moveSpent: sim.moveSpent,
+  };
+}
+
 function capture(sim: Sim): TapeFrame {
   return {
     pose: sim.pose,
@@ -220,6 +292,8 @@ function capture(sim: Sim): TapeFrame {
       role: player.role ?? "",
       controlled: player.controlled === true,
     })),
+    settings: captureSettings(),
+    motion: captureMotion(sim),
   };
 }
 
@@ -307,6 +381,8 @@ function cloneFrame(frame: TapeFrame): TapeFrame {
     bodies: frame.bodies.map((body) => ({ ...body })),
     ...(frame.opening ? { opening: true } : {}),
     ...(frame.playId != null ? { playId: frame.playId } : {}),
+    ...(frame.settings ? { settings: { ...frame.settings } } : {}),
+    ...(frame.motion ? { motion: { ...frame.motion } } : {}),
   };
 }
 
@@ -666,7 +742,13 @@ function formationSide(source: TapeFrame): FormationSide {
   };
 }
 
-function formationFrame(index: number, at: number, original: TapeFrame, adjusted: TapeFrame): FormationFrame {
+function formationFrame(
+  index: number,
+  at: number,
+  original: TapeFrame,
+  adjusted: TapeFrame,
+  settings?: ReplaySettingsSnapshot,
+): FormationFrame {
   const controlled = original.bodies.findIndex((body) => body.controlled);
   const controlledId = controlled >= 0 ? original.bodies[controlled]!.id : undefined;
   return {
@@ -675,6 +757,8 @@ function formationFrame(index: number, at: number, original: TapeFrame, adjusted
     ...(controlled >= 0 && controlledId ? { userId: controlled, controlledId } : {}),
     original: formationSide(original),
     adjusted: formationSide(adjusted),
+    ...(settings ? { settings } : {}),
+    ...(original.motion ? { motion: original.motion } : {}),
   };
 }
 
@@ -720,7 +804,7 @@ export function markTapeRange(): void {
 /** Locked-frame positions. Null until the frame is locked. */
 export function exportTapeFrame(): FormationFrame | null {
   if (!locked || !edit || !editBase || editIndex < 0) return null;
-  return formationFrame(editIndex, time, editBase, edit);
+  return formationFrame(editIndex, time, editBase, edit, editBase.settings);
 }
 
 function recordedFrame(index: number): TapeFrame | null {
@@ -738,7 +822,7 @@ export function exportTapeRange(): FormationFrame[] | null {
   for (let i = lo; i <= hi; i += 1) {
     const snap = recordedFrame(i);
     if (!snap) continue;
-    out.push(formationFrame(i, i / TAPE_HZ, snap, snap));
+    out.push(formationFrame(i, i / TAPE_HZ, snap, snap, out.length === 0 ? snap.settings : undefined));
   }
   return out.length ? out : null;
 }
