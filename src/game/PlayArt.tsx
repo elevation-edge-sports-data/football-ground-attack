@@ -86,12 +86,12 @@ function addStroke(group: Group, items: ArtLive[], stroke: ArtStroke) {
     dashSize: 0.7,
     gapSize: 0.45,
     polygonOffset: true,
-    polygonOffsetFactor: -16,
-    polygonOffsetUnits: -16,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -1,
   });
   const line = new Line2(geometry, material);
   line.frustumCulled = false;
-  line.renderOrder = 6;
+  line.renderOrder = 7;
   if (stroke.dashed) line.computeLineDistances();
   group.add(line);
   items.push({ object: line, material, fade: stroke.fade, gain: stroke.gain });
@@ -99,9 +99,9 @@ function addStroke(group: Group, items: ArtLive[], stroke: ArtStroke) {
 
 function addHead(group: Group, items: ArtLive[], head: ArtHead) {
   const geometry = new BufferGeometry();
-  const [ax, ay, az] = worldFromField(head.tip.x, head.tip.yard, ART_Y + 0.01);
-  const [bx, by, bz] = worldFromField(head.left.x, head.left.yard, ART_Y + 0.01);
-  const [cx, cy, cz] = worldFromField(head.right.x, head.right.yard, ART_Y + 0.01);
+  const [ax, ay, az] = worldFromField(head.tip.x, head.tip.yard, ART_Y);
+  const [bx, by, bz] = worldFromField(head.left.x, head.left.yard, ART_Y);
+  const [cx, cy, cz] = worldFromField(head.right.x, head.right.yard, ART_Y);
   geometry.setAttribute("position", new Float32BufferAttribute([ax, ay, az, bx, by, bz, cx, cy, cz], 3));
   const material = new MeshBasicMaterial({
     color: head.color,
@@ -112,12 +112,12 @@ function addHead(group: Group, items: ArtLive[], head: ArtHead) {
     side: DoubleSide,
     premultipliedAlpha: false,
     polygonOffset: true,
-    polygonOffsetFactor: -16,
-    polygonOffsetUnits: -16,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -1,
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
-  mesh.renderOrder = 6;
+  mesh.renderOrder = 7;
   group.add(mesh);
   items.push({ object: mesh, material, fade: head.fade, gain: head.gain });
 }
@@ -146,8 +146,8 @@ function addZone(group: Group, items: ArtLive[], zone: ArtZone) {
     side: DoubleSide,
     premultipliedAlpha: false,
     polygonOffset: true,
-    polygonOffsetFactor: -16,
-    polygonOffsetUnits: -16,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -1,
   });
   const fill = new Mesh(new CircleGeometry(1, 28), fillMat);
   const [x, y, z] = worldFromField(zone.x, zone.yard, ART_Y);
@@ -156,7 +156,7 @@ function addZone(group: Group, items: ArtLive[], zone: ArtZone) {
   fill.rotation.x = -Math.PI / 2;
   fill.scale.set(zone.rx, zone.ry, 1);
   fill.frustumCulled = false;
-  fill.renderOrder = 6;
+  fill.renderOrder = 7;
   group.add(fill);
   items.push({ object: fill, material: fillMat, fade: "zone", gain: zone.gain });
 
@@ -172,12 +172,12 @@ function addZone(group: Group, items: ArtLive[], zone: ArtZone) {
     depthWrite: false,
     premultipliedAlpha: false,
     polygonOffset: true,
-    polygonOffsetFactor: -16,
-    polygonOffsetUnits: -16,
+    polygonOffsetFactor: 0,
+    polygonOffsetUnits: -1,
   });
   const ring = new Line2(ringGeo, ringMat);
   ring.frustumCulled = false;
-  ring.renderOrder = 6;
+  ring.renderOrder = 7;
   group.add(ring);
   items.push({ object: ring, material: ringMat, fade: "zone", gain: zone.gain, stroke: true });
 }

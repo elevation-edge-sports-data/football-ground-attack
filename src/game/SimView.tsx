@@ -9,7 +9,7 @@ import { readCamMode } from "./cameraMode";
 import { followTarget, setFollowTarget } from "./cameraFollow";
 import { footballLeadingTip } from "./ballTip";
 import { worldFromField, yawFromFacing } from "./frame";
-import { FIGURE_ALIGN } from "./PlayerFigure";
+import { FIGURE_ALIGN, RING_Y } from "./PlayerFigure";
 import { poseBallSide } from "./carrierPose";
 import { RespotMarker } from "./RespotMarker";
 import { basicMove, isMoveCode, PAUSE_KEY, radialDeadzone, readBasicPad, readBlockerStick, readClassicStiff, readPadButton, readRawDefense, readReplayPad, readRightStick, readRightStickClick } from "./input";
@@ -137,8 +137,8 @@ function isFocusMark(object: Object3D): boolean {
   return false;
 }
 
-/** Above the midfield logo (y 0.05) and the end-zone art. */
-const MARK_Y = 0.062;
+/** Just above the turf. RING_Y clears the coplanar depth fight. */
+const MARK_Y = RING_Y;
 
 function teamPrimary(team: "off" | "def", playSide?: "off" | "def"): string {
   return kitById(kitIdForSquad(team, playSide ?? readPlaySide())).endPrimary;
@@ -1647,13 +1647,13 @@ export function SimView() {
   return (
     <>
       <primitive object={trailLine} dispose={null} />
-      <mesh ref={editRing} visible={false} renderOrder={7} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={editRing} visible={false} renderOrder={6} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.78, 0.96, 28]} />
-        <meshBasicMaterial color="#fb4f14" side={DoubleSide} transparent opacity={1} depthWrite={false} polygonOffset polygonOffsetFactor={-48} polygonOffsetUnits={-48} />
+        <meshBasicMaterial color="#fb4f14" side={DoubleSide} transparent opacity={1} depthWrite={false} polygonOffset polygonOffsetFactor={0} polygonOffsetUnits={-1} />
       </mesh>
-      <mesh ref={userRing} visible={false} renderOrder={7} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={userRing} visible={false} renderOrder={6} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.52, 0.68, 24]} />
-        <meshBasicMaterial color="#f4efe4" side={DoubleSide} transparent opacity={1} depthWrite={false} polygonOffset polygonOffsetFactor={-48} polygonOffsetUnits={-48} />
+        <meshBasicMaterial color="#f4efe4" side={DoubleSide} transparent opacity={1} depthWrite={false} polygonOffset polygonOffsetFactor={0} polygonOffsetUnits={-1} />
       </mesh>
       <RespotMarker />
       <ReplayFocusMark />
@@ -1661,11 +1661,11 @@ export function SimView() {
       <group key={rosterTick}>
         <mesh ref={losLine} position={[losX, losY, losZ]} renderOrder={5}>
           <boxGeometry args={[fieldWidth, 0.035, 0.16]} />
-          <meshStandardMaterial color="#3b82f6" polygonOffset polygonOffsetFactor={-8} polygonOffsetUnits={-8} />
+          <meshStandardMaterial color="#3b82f6" transparent depthWrite={false} polygonOffset polygonOffsetFactor={0} polygonOffsetUnits={-1} />
         </mesh>
         <mesh ref={firstDownLine} visible={firstYard != null} position={[fdX, fdY, fdZ]} renderOrder={5}>
           <boxGeometry args={[fieldWidth, 0.035, 0.16]} />
-          <meshStandardMaterial color="#fbbf24" polygonOffset polygonOffsetFactor={-8} polygonOffsetUnits={-8} />
+          <meshStandardMaterial color="#fbbf24" transparent depthWrite={false} polygonOffset polygonOffsetFactor={0} polygonOffsetUnits={-1} />
         </mesh>
         {roster.map((player) => {
           const edited = readTapeLocked() ? tapeBodyPose(player.id) : null;

@@ -11,7 +11,7 @@
  * `createPlaySim` is the companion that builds a full roster when a caller
  * asks for one. The carrier specials and pose sync are not involved.
  */
-import { FIELD, PLAY_MARGIN, SPOT_YARD_MAX, SPOT_YARD_MIN, clamp, hashHalf } from "../../field/spec";
+import { FIELD, PLAY_MARGIN, clamp, hashHalf } from "../../field/spec";
 import { createSim, type Player, type Sim } from "../sim";
 import { playSideSign } from "./plays";
 import {
@@ -202,12 +202,12 @@ export function absoluteToSideYard(abs: number): YardCall {
 
 /**
  * Absolute yard line used as the LOS. A yard call goes through `sideYardToAbsolute`.
- * A raw yard is kept continuous, including a spot just outside either goal line.
+ * A raw yard is clamped to the goal lines, yard 0 and yard 100.
  */
 export function resolveLos(los: number | YardCall): number {
   if (typeof los === "number") {
     if (!Number.isFinite(los)) return 50;
-    return clamp(los, SPOT_YARD_MIN, SPOT_YARD_MAX);
+    return clamp(los, 0, FIELD.length);
   }
   return sideYardToAbsolute(los.side, los.yard);
 }

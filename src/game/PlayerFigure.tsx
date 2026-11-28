@@ -59,6 +59,9 @@ function Joint({
   );
 }
 
+/** Just above the turf so the ring does not z-fight the field. */
+export const RING_Y = 0.004;
+
 /** Hierarchical football body. Local −Z is the front. */
 export function PlayerFigure({
   kit,
@@ -132,6 +135,7 @@ export function PlayerFigure({
     posed.current = true;
     applyPoseJoints(name, jointRefs.current);
     if (controlled) centerFigureOnRing(alignRef.current);
+    seatFigureOnGround(alignRef.current, name);
   }, [controlled]);
 
   useLayoutEffect(() => {
@@ -159,7 +163,7 @@ export function PlayerFigure({
   return (
     <group onClick={onJointClick ? selectPart : undefined}>
       {(mark ?? (controlled || ring)) ? (
-        <mesh name="player-ring" renderOrder={7} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.062, 0]}>
+        <mesh name="player-ring" renderOrder={6} rotation={[-Math.PI / 2, 0, 0]} position={[0, RING_Y, 0]}>
           <ringGeometry args={[0.52, 0.68, 24]} />
           <meshBasicMaterial
             color={kit.endPrimary}
@@ -168,8 +172,8 @@ export function PlayerFigure({
             opacity={1}
             depthWrite={false}
             polygonOffset
-            polygonOffsetFactor={-48}
-            polygonOffsetUnits={-48}
+            polygonOffsetFactor={0}
+            polygonOffsetUnits={-1}
           />
         </mesh>
       ) : null}
@@ -246,11 +250,11 @@ const _alignInverse = new Matrix4();
 const _alignPoint = new Vector3();
 const _alignBox = new Box3();
 
-/** Keep the posed body over the ground ring. Dive pitches swing the mesh forward otherwise. */
-function centerFigureOnRing(align: Group | null) {
-  if (!align) return;
-  align.position.set(0, 0, 0);
-  align.updateWorldMatrix(true, true);
+/** Carrier air poses, plus the defensive whiff that hop holds off the ground. */
+const AIRBORNE_POSES = new Set(["hurdle 1", "hurdle 2", "dive A", "dive B", "dive C", "whiff"]);
+
+/** Posed body corners in align-local space. The football is not part of the body. The ring is not in this group. */
+function fillAlignBounds(align: Group) {
   _alignInverse.copy(align.matrixWorld).invert();
   _alignBox.makeEmpty();
   let any = false;
@@ -270,9 +274,34 @@ function centerFigureOnRing(align: Group | null) {
       }
     }
   });
-  if (!any) return;
+  return any;
+}
+
+/** Keep the posed body over the ground ring. Dive pitches swing the mesh forward otherwise. */
+function centerFigureOnRing(align: Group | null) {
+  if (!align) return;
+  align.position.set(0, 0, 0);
+  align.updateWorldMatrix(true, true);
+  if (!fillAlignBounds(align)) return;
   _alignBox.getCenter(_alignPoint);
   align.position.set(-_alignPoint.x, 0, -_alignPoint.z);
+}
+
+/**
+ * Grounded poses sit on the field. A foot below local y = 0 is raised until it touches.
+ * A pose that is already clear is not pulled down. Airborne poses keep y = 0.
+ */
+function seatFigureOnGround(align: Group | null, pose: string) {
+  if (!align) return;
+  if (AIRBORNE_POSES.has(pose)) {
+    align.position.y = 0;
+    return;
+  }
+  align.position.y = 0;
+  align.updateWorldMatrix(true, true);
+  if (!fillAlignBounds(align)) return;
+  const minY = _alignBox.min.y;
+  align.position.y = minY < 0 ? -minY : 0;
 }
 
 function Leg({

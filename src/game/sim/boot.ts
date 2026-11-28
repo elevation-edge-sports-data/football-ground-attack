@@ -2,7 +2,7 @@
  * What the 3D view boots, and the short series that follows a tackle or a score.
  * The default is a full play. `?preview=1` keeps the six-player pose preview.
  */
-import { FIELD, SPOT_YARD_MAX, SPOT_YARD_MIN, clamp, hashLeft, hashNearSide, hashRight } from "../../field/spec";
+import { FIELD, clamp, hashLeft, hashNearSide, hashRight } from "../../field/spec";
 import { createSim, type Player, type Sim } from "../sim";
 import { attachAssignments, type AssignedPlay } from "./assign";
 import { applyPresnapLook, spreadInteriorDefense } from "./look";
@@ -191,6 +191,8 @@ type GameHold = {
   exact: boolean;
   /** The whistle already advanced the series. Returning arms that next snap. */
   armNext: boolean;
+  /** Q2 or Q4 turn parked while Practice is open. */
+  deferredQuarterFlip: 2 | 4 | null;
 };
 
 let gameHold: GameHold | null = null;
@@ -241,6 +243,8 @@ let clockLeft = QUARTER_SECONDS;
 let quarter = 1;
 /** Set when a whistle rolls the clock into a new quarter. Cleared once that spot is applied. */
 let enteredQuarter: number | null = null;
+/** Q2 or Q4 turn waiting until the next lineup. Null when the whistle already applied it. */
+let deferredQuarterFlip: 2 | 4 | null = null;
 let down = 1;
 let toGo = 10;
 let seriesOver = false;
@@ -325,6 +329,7 @@ function prepareGameSideStage() {
   }
   stageDead = false;
   if (board.over && pendingSpot) {
+    applyDeferredQuarterFlip();
     stageSpot = { los: pendingSpot.los, snapX: pendingSpot.ballX, exact: !!pendingSpot.exact };
     pendingSpot = null;
     const advanced = nextSnapCalls();
@@ -509,6 +514,7 @@ function resetMatchHud() {
   clockLeft = QUARTER_SECONDS;
   quarter = 1;
   enteredQuarter = null;
+  deferredQuarterFlip = null;
   down = 1;
   toGo = 10;
   seriesOver = false;
@@ -575,7 +581,9 @@ export function setSessionMode(next: SessionMode) {
       snapX: continuing && pendingSpot ? pendingSpot.ballX : lastSnap.snapX,
       exact: continuing && pendingSpot ? !!pendingSpot.exact : lastSnap.exact,
       armNext: continuing,
+      deferredQuarterFlip,
     };
+    deferredQuarterFlip = null;
     stageDead = false;
   } else if (gameHold) {
     clockLeft = gameHold.clockLeft;
@@ -585,8 +593,15 @@ export function setSessionMode(next: SessionMode) {
     seriesOver = gameHold.seriesOver;
     playIndex = gameHold.playIndex;
     schemeIndex = gameHold.schemeIndex;
-    pendingSpot = gameHold.armNext ? null : gameHold.pendingSpot;
-    stageSpot = { los: gameHold.los, snapX: gameHold.snapX, exact: gameHold.exact };
+    pendingSpot = gameHold.pendingSpot;
+    deferredQuarterFlip = gameHold.deferredQuarterFlip;
+    applyDeferredQuarterFlip();
+    if (gameHold.armNext && pendingSpot) {
+      stageSpot = { los: pendingSpot.los, snapX: pendingSpot.ballX, exact: !!pendingSpot.exact };
+      pendingSpot = null;
+    } else {
+      stageSpot = { los: gameHold.los, snapX: gameHold.snapX, exact: gameHold.exact };
+    }
     stageDead = gameHold.over && !gameHold.armNext;
     stageTitle = gameHold.title;
     stageDetail = gameHold.detail;
@@ -728,11 +743,11 @@ export function beginPracticeRespot() {
   syncPractice();
 }
 
-/** Drag target. X stays between the hashes. Yard may sit just outside either goal line. */
+/** Drag target. X stays between the hashes. Yard stops at either goal line. */
 export function movePracticeAim(x: number, yard: number) {
   if (!practiceAiming || !Number.isFinite(x) || !Number.isFinite(yard)) return;
   const nextX = clamp(x, hashLeft(), hashRight());
-  const nextYard = clamp(yard, SPOT_YARD_MIN, SPOT_YARD_MAX);
+  const nextYard = clamp(yard, 0, FIELD.length);
   if (nextX === practiceAimX && nextYard === practiceAimYard) return;
   practiceAimX = nextX;
   practiceAimYard = nextYard;
@@ -973,6 +988,17 @@ function finishQuarterEntry(entered: number | null) {
     downText: formatDown(down, toGo, los),
     homePossession: readAttackNorth(),
   };
+}
+
+function deferQuarterFlip(entered: number | null) {
+  if (entered === 2 || entered === 4) deferredQuarterFlip = entered;
+}
+
+function applyDeferredQuarterFlip() {
+  const entered = deferredQuarterFlip;
+  if (entered == null) return;
+  deferredQuarterFlip = null;
+  finishQuarterEntry(entered);
 }
 
 export function onNextPlay(listener: () => void) {
@@ -1331,7 +1357,7 @@ export function settlePlay(sim: Sim, ballSpot = false, tip?: BallPoint, safety =
   }
   const tipX = tip?.x ?? spotX;
   const tipYard = tip?.yard ?? measure;
-  const nextLos = clamp(tipYard, SPOT_YARD_MIN, SPOT_YARD_MAX);
+  const nextLos = clamp(tipYard, 0, FIELD.length);
   const exactGain = downfieldDelta(nextLos, los);
   const said = gainLabel(exactGain);
   const title = ballSpot ? "Out of bounds" : said.title;
@@ -1348,6 +1374,7 @@ export function settlePlay(sim: Sim, ballSpot = false, tip?: BallPoint, safety =
   // In bounds: stay between the hashes, unless the tip is already on a sideline.
   const spotBallX = ballSpot ? hashNearSide(tipX) : hashSnapX(tipX, tipX <= 0.2 || tipX >= FIELD.width - 0.2);
   let gameTurnover: { team: "home" | "away"; los: number; ballX: number; exact: boolean } | null = null;
+  let drillTurnover = false;
   if (madeFirst) {
     down = 1;
     toGo = freshToGo(nextLos);
@@ -1373,6 +1400,7 @@ export function settlePlay(sim: Sim, ballSpot = false, tip?: BallPoint, safety =
       } else if (sessionMode === "drill") {
         // The other side takes over here. The drill keeps going at 1st and 10.
         flipAttackDirection();
+        drillTurnover = true;
         const nextSide: "off" | "def" = board.side === "def" ? "off" : "def";
         down = 1;
         toGo = freshToGo(nextLos);
@@ -1405,7 +1433,11 @@ export function settlePlay(sim: Sim, ballSpot = false, tip?: BallPoint, safety =
     board = { ...board, seriesOver: false, downText: formatDown(down, toGo, nextLos) };
   }
   placeEnteredQuarter();
-  finishQuarterEntry(entered);
+  // Turnover and a dead series still turn on the whistle. A live dead-ball
+  // (out of bounds, tackle, short of the line) keeps this orientation until
+  // the next lineup. The stick and the tape stay on the play that just ended.
+  if (drillTurnover || gameTurnover || seriesOver || !pendingSpot) finishQuarterEntry(entered);
+  else deferQuarterFlip(entered);
   if (gameTurnover) {
     setNextPossession(gameTurnover.team, gameTurnover.los, gameTurnover.ballX, gameTurnover.exact);
     board = { ...board, title: "Turnover on downs" };
@@ -1583,6 +1615,7 @@ export function bootFullPlay(rollSide = false): { sim: Sim; assigned: AssignedPl
   clockLeft = QUARTER_SECONDS;
   quarter = 1;
   enteredQuarter = null;
+  deferredQuarterFlip = null;
   down = 1;
   toGo = 10;
   seriesOver = false;
@@ -1614,6 +1647,7 @@ export function startNextPlay(): { sim: Sim; assigned: AssignedPlay } | null {
     console.log("Next snap blocked.", { clockExpired: clockLeft <= 0, seriesOver, spot: pendingSpot });
     return null;
   }
+  applyDeferredQuarterFlip();
   const spot = pendingSpot;
   const advanced = nextSnapCalls();
   const built = buildPlay({

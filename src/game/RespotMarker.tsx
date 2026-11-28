@@ -13,7 +13,7 @@ const _hit = new Vector3();
 
 /**
  * Practice re-spot X. Drag anywhere on the ground to move it.
- * The spot is clamped between the hashes and just outside each goal line.
+ * The spot is clamped between the hashes and stops at either goal line.
  */
 export function RespotMarker() {
   const { camera, gl } = useThree();

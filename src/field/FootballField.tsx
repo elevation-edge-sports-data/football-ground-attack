@@ -65,6 +65,7 @@ function makeLines(positions: Float32Array, color: string, linewidth: number) {
     linewidth,
     worldUnits: false,
     toneMapped: false,
+    depthWrite: false,
   });
   const lines = new LineSegments2(geometry, material);
   lines.frustumCulled = false;
@@ -81,9 +82,13 @@ function disposeLines(lines: { minor: LineSegments2; major: LineSegments2; bound
 function FieldLines({ width }: { width: number }) {
   const minor = useMemo(() => {
     const marks = buildMarkings(width);
+    const major = makeLines(marks.major, "#f3f6f0", 3);
+    // After the end-zone fills, edges, and letters, and before the player ring.
+    major.renderOrder = 5;
+    (major.material as LineMaterial).transparent = true;
     return {
       minor: makeLines(marks.minor, "#d7dfd2", 2),
-      major: makeLines(marks.major, "#f3f6f0", 3),
+      major,
       boundary: makeLines(marks.boundary, "#ffffff", 6),
     };
   }, [width]);
@@ -342,6 +347,7 @@ function EzArtFill({
     <meshBasicMaterial
       color={vertexColors ? "#ffffff" : color}
       vertexColors={!!vertexColors}
+      depthWrite={false}
       polygonOffset
       polygonOffsetFactor={factor}
       polygonOffsetUnits={units}

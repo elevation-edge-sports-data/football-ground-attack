@@ -19,7 +19,7 @@ const STEP_X = 8.4;
 const STEP_Y = 6.6;
 const ZONE_JOBS = new Set<DefenseJob>(["deep", "drop", "flat", "curl", "hook", "robber", "contain", "shade"]);
 
-export const ART_Y = 0.12;
+export const ART_Y = 0;
 
 export type ArtFade = "off" | "def" | "zone";
 
