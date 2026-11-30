@@ -20,6 +20,8 @@ export type BodyContact = {
   pancake: number;
   /** Remaining seconds after a shed or a get-up. */
   recover: number;
+  /** Remaining seconds of a juke or spin whiff slide. Recover starts when this hits zero. */
+  whiff: number;
   /** Remaining slow after contact. */
   slowed: number;
   pushYards: number;
@@ -64,6 +66,7 @@ export function contactOf(player: Player): BodyContact {
       engage: 0,
       pancake: 0,
       recover: 0,
+      whiff: 0,
       slowed: 0,
       pushYards: 0,
       pancaked: false,
@@ -124,8 +127,28 @@ export function tickContact(player: Player, dt: number) {
     return;
   }
   if (clock.engage > 0) clock.engage = Math.max(0, clock.engage - dt);
-  if (clock.recover > 0) clock.recover = Math.max(0, clock.recover - dt);
+  if (clock.whiff > 0) {
+    clock.whiff = Math.max(0, clock.whiff - dt);
+    if (clock.whiff === 0) {
+      clock.recover = Math.max(clock.recover, 0.4);
+      clock.slideX *= 0.15;
+      clock.slideY *= 0.15;
+    }
+  } else if (clock.recover > 0) {
+    clock.recover = Math.max(0, clock.recover - dt);
+  }
   if (clock.slowed > 0) clock.slowed = Math.max(0, clock.slowed - dt);
+}
+
+/** Juke or spin miss. The defender slides, then recovers when `whiff` ends. */
+export function startWhiff(defender: Player, carrierId: string, slideX: number, slideY: number, seconds: number) {
+  const clock = contactOf(defender);
+  clock.engage = 0;
+  clock.whiff = Math.max(clock.whiff, seconds);
+  clock.slideX = slideX;
+  clock.slideY = slideY;
+  clock.recover = 0;
+  clock.last = result("whiff", defender.id, carrierId, seconds, clock.pushYards);
 }
 
 function shed(
@@ -319,7 +342,7 @@ function tackleChance(carrier: Player, defender: Player, sprinting: boolean): nu
  * arriving frame counts. The old role-radius halo (~2 yards) ended the play
  * several frames before the meshes touched. A wider gap is a near miss.
  */
-const TACKLE_REACH = 0.72 + 0.16;
+export const TACKLE_REACH = 0.72 + 0.16;
 
 function round3(value: number) {
   return Number(value.toFixed(3));
@@ -371,7 +394,7 @@ export function resolveTackle(
     return null;
   }
   noteFirstContact(carrier.yard);
-  if (clock.tackleArmed || clock.engage > 0 || clock.pancake > 0 || clock.recover > 0) return null;
+  if (clock.tackleArmed || clock.engage > 0 || clock.pancake > 0 || clock.recover > 0 || clock.whiff > 0) return null;
   clock.tackleArmed = true;
   clock.tackleTries += 1;
   const chance = tackleChance(carrier, defender, sprinting);

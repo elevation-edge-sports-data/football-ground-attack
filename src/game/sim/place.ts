@@ -387,6 +387,27 @@ function pinOffense(players: Player[], los: number) {
   }
 }
 
+/**
+ * Half-width of the widest lineup pose (the 3-point mesh).
+ * One extra hundredth keeps that mesh off the paint. The line itself is out.
+ */
+export const LINEUP_BODY_RADIUS = 0.51;
+const LINEUP_EDGE = 0.01;
+
+/** Center whose body lies strictly inside the painted sidelines. */
+export function clampLineupX(x: number, width: number): number {
+  const inset = LINEUP_BODY_RADIUS + LINEUP_EDGE;
+  const hi = width - inset;
+  if (!(hi > inset)) return width * 0.5;
+  return clamp(x, inset, hi);
+}
+
+/** Pull lineup centers inside the painted field. A center already inside is unchanged. */
+export function insetLineup(players: readonly { x: number }[], width = FIELD.width): void {
+  if (!(width > 0)) return;
+  for (const player of players) player.x = clampLineupX(player.x, width);
+}
+
 /** OL strictly left of the anchor versus strictly right, for one contiguous OL block. */
 function olSideGap(ol: number, leftTe: number, anchor: number): number {
   if (ol <= 0) return 0;

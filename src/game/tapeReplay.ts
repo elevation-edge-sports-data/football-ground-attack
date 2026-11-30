@@ -4,7 +4,7 @@
  * Playback is a copy of the buffer. The live roster is not rewritten, so exit
  * puts the pause menu back on the real players.
  */
-import { clamp, playMaxX, PLAY_MAX_YARD, PLAY_MIN_X, PLAY_MIN_YARD } from "../field/spec";
+import { clamp, playMaxX, PLAY_MAX_YARD, PLAY_MIN_X, PLAY_MIN_YARD, readFieldWidth } from "../field/spec";
 import { yawFromFacing } from "./frame";
 import type {
   FormationFrame,
@@ -244,6 +244,7 @@ function captureSettings(): ReplaySettingsSnapshot {
     mode: readMode(),
     side: readPlaySide(),
     profile: board.profile,
+    fieldWidth: readFieldWidth(),
     kits: {
       off: kitSnapshot(kits.offId),
       def: kitSnapshot(kits.defId),

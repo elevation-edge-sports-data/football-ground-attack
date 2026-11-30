@@ -72,8 +72,13 @@ function makeLines(positions: Float32Array, color: string, linewidth: number) {
   return lines;
 }
 
-function disposeLines(lines: { minor: LineSegments2; major: LineSegments2; boundary: LineSegments2 }) {
-  for (const item of [lines.minor, lines.major, lines.boundary]) {
+function disposeLines(lines: {
+  minor: LineSegments2;
+  major: LineSegments2;
+  fifty: LineSegments2;
+  boundary: LineSegments2;
+}) {
+  for (const item of [lines.minor, lines.major, lines.fifty, lines.boundary]) {
     item.geometry.dispose();
     (item.material as LineMaterial).dispose();
   }
@@ -83,12 +88,18 @@ function FieldLines({ width }: { width: number }) {
   const minor = useMemo(() => {
     const marks = buildMarkings(width);
     const major = makeLines(marks.major, "#f3f6f0", 3);
-    // After the end-zone fills, edges, and letters, and before the player ring.
+    // Other 10-yard lines and borders: after the end-zone fills, edges, and
+    // letters, and before the player ring. The 50 is a separate stroke.
     major.renderOrder = 5;
     (major.material as LineMaterial).transparent = true;
+    // Same stroke as the other majors, under the midfield logo (renderOrder 4).
+    const fifty = makeLines(marks.fifty, "#f3f6f0", 3);
+    fifty.renderOrder = 3;
+    (fifty.material as LineMaterial).transparent = true;
     return {
       minor: makeLines(marks.minor, "#d7dfd2", 2),
       major,
+      fifty,
       boundary: makeLines(marks.boundary, "#ffffff", 6),
     };
   }, [width]);
@@ -101,7 +112,7 @@ function FieldLines({ width }: { width: number }) {
   useFrame(({ gl }) => {
     const w = gl.domElement.width;
     const h = gl.domElement.height;
-    for (const lines of [minor.minor, minor.major, minor.boundary]) {
+    for (const lines of [minor.minor, minor.fifty, minor.major, minor.boundary]) {
       (lines.material as LineMaterial).resolution.set(w, h);
     }
   });
@@ -109,6 +120,7 @@ function FieldLines({ width }: { width: number }) {
   return (
     <group>
       <primitive object={minor.minor} dispose={null} />
+      <primitive object={minor.fifty} dispose={null} />
       <primitive object={minor.major} dispose={null} />
       <primitive object={minor.boundary} dispose={null} />
     </group>
@@ -518,6 +530,7 @@ function MidfieldLogo({
     <mesh
       position={[width / 2, 0.05, -FIELD.length / 2]}
       rotation={[-Math.PI / 2, 0, north ? 0 : Math.PI / 2]}
+      // Covers the 50-yard line (renderOrder 3). Other majors stay at 5.
       renderOrder={4}
       frustumCulled={false}
     >

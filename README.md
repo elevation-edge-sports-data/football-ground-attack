@@ -25,6 +25,7 @@ Not affiliated with, endorsed by, or licensed by any league or team.
 - The runner path trail keeps a constant screen thickness when the browser zooms the page.
 - The scoring HUD sits at the top left, just under the uniform banner.
 - Replay keeps the start of each play, including the pre-snap 2-point and 3-point stances. The length cap still drops later frames.
+- The midfield logo paints over the 50-yard line. Other yard lines keep their previous order.
 
 ## v10.4
 

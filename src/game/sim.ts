@@ -18,13 +18,14 @@ import {
   SHAKE_P1,
   SHAKE_P2_END,
   SPIN_P1,
+  SPIN_P2,
   SPIN_TIME,
   STRIDE_YARDS,
   type CarrierAction,
   type ScriptAction,
   type StrideType,
 } from "./carrierPose";
-import { carrierTravelScale, readUserOnOffense } from "./sim/tuning";
+import { carrierTravelScale, readPlaySpeed, readUserOnOffense } from "./sim/tuning";
 
 /** Yards per second while carrying. A few seconds of input crosses the formation. */
 const SPEED = 8.5;
@@ -112,6 +113,11 @@ export type Sim = {
   jukeChain: "jukeL" | "jukeR" | null;
   /** Actual yards since the last juke, while that button stays down. */
   jukeGap: number;
+  /**
+   * Chained juke that started inside `step`, after this frame's tackle roll.
+   * The next assignment step consumes it once.
+   */
+  finesseMiss: "jukeL" | "jukeR" | null;
   /** Seconds left in the v10 post-dive get-up. Zero means full speed. */
   diveRecover: number;
   /** Dive button still held after dive C. The next dive waits until one stride. */
@@ -201,6 +207,7 @@ export function createSim(): Sim {
     jukeRightY: 0,
     jukeChain: null,
     jukeGap: 0,
+    finesseMiss: null,
     diveRecover: 0,
     diveChain: false,
     diveGap: 0,
@@ -302,8 +309,6 @@ const DIVE_GETUP = 0.92;
 const DIVE_SLOW_AT = DIVE_TIME - DIVE_POSE_TIME / 2;
 /** Direction lock starts halfway through dive A and ends with the slowdown. */
 const DIVE_LOCK_AT = DIVE_POSE_TIME / 2;
-/** One stride over the juke window. The stick does not add to this. */
-const JUKE_SPEED = STRIDE_YARDS / JUKE_TIME;
 /** Sprint steps are ~22% shorter than carry steps, so the poses alternate that much faster. */
 const SPRINT_GAIT = 1.225;
 const TRUCK_FORWARD = 1.15;
@@ -396,6 +401,27 @@ function latchJukeRight(sim: Sim, carrier: Player) {
   }
   sim.jukeRightX = carrier.facingYard / mag;
   sim.jukeRightY = -carrier.facingX / mag;
+}
+
+/**
+ * v10 juke rate inside the existing pose window.
+ * Stick keeps 0.7 of carry speed. The lateral is 4.5 yd/s times play speed,
+ * along the right latched when the juke was pressed. Left is the opposite.
+ */
+function jukeDelta(
+  sim: Sim,
+  which: "jukeL" | "jukeR",
+  dt: number,
+  mx: number,
+  my: number,
+  carry: number,
+): { x: number; y: number } {
+  const side = which === "jukeR" ? 1 : -1;
+  const lateral = 4.5 * readPlaySpeed();
+  return {
+    x: (mx * carry * 0.7 + sim.jukeRightX * side * lateral) * dt,
+    y: (my * carry * 0.7 + sim.jukeRightY * side * lateral) * dt,
+  };
 }
 
 function headingOf(carrier: Player) {
@@ -551,32 +577,6 @@ function scriptSlides(kind: ScriptAction): ScriptSlide[] {
   ];
 }
 
-/**
- * Sole of the planted foot in the spin pose, in the runner's frame.
- * Measured from the posed mesh after it is centered on the ring.
- * Spin left plants the left foot. Spin right plants the right foot.
- */
-const SPIN_PLANT = {
-  spinL: { right: -0.56097, forward: -0.298455 },
-  spinR: { right: 0.580867, forward: -0.298454 },
-} as const;
-
-/** Field offset from the ring to the planted sole at this facing. */
-function plantedFootField(kind: "spinL" | "spinR", facingX: number, facingY: number) {
-  const plant = SPIN_PLANT[kind];
-  return {
-    x: facingX * plant.forward + facingY * plant.right,
-    y: facingY * plant.forward - facingX * plant.right,
-  };
-}
-
-/** Positive angles turn toward the runner's left. North goes to the left sideline. */
-function rotateHeading(hx: number, hy: number, angle: number) {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  return { x: hx * cos - hy * sin, y: hx * sin + hy * cos };
-}
-
 /** Hesitate left steps back-right of the latched velocity. Hesitate right mirrors that. */
 function deadLegAim(which: "hesitate left" | "hesitate right", hx: number, hy: number, rx: number, ry: number) {
   const side = which === "hesitate left" ? 1 : -1;
@@ -682,7 +682,25 @@ function endScript(sim: Sim, which: ScriptAction, held: CarrierAction) {
   if (held === button) sim.moveSpent = button;
 }
 
+/** Positive angles turn toward the runner's left. North goes to the left sideline. */
+function rotateHeading(hx: number, hy: number, angle: number) {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  return { x: hx * cos - hy * sin, y: hx * sin + hy * cos };
+}
+
+/** Plant holds the press heading. The spin pose then yaws 270° with `spinTurn`. */
+function spinFacing(sim: Sim, t: number) {
+  if (t <= SPIN_P1) return { x: sim.moveHeadX, y: sim.moveHeadY };
+  const u = Math.min(1, Math.max(0, (t - SPIN_P1) / SPIN_P2));
+  return rotateHeading(sim.moveHeadX, sim.moveHeadY, sim.spinTurn * u * Math.PI * 1.5);
+}
+
 function scriptDelta(sim: Sim, kind: ScriptAction, t0: number, t1: number) {
+  // Spin displacement is the v10 cut in `spinDelta`. Facing is the only turn.
+  if (kind === "spinL" || kind === "spinR") {
+    return { x: 0, y: 0, facing: spinFacing(sim, t1) };
+  }
   let x = 0;
   let y = 0;
   let facing: { x: number; y: number } | null = null;
@@ -697,25 +715,64 @@ function scriptDelta(sim: Sim, kind: ScriptAction, t0: number, t1: number) {
       x += aim.x * slide.yards * frac;
       y += aim.y * slide.yards * frac;
       facing = { x: sim.moveHeadX, y: sim.moveHeadY };
-    } else if (slide.mode === "spin" && (kind === "spinL" || kind === "spinR")) {
-      const u0 = (a - slide.start) / span;
-      const u1 = (b - slide.start) / span;
-      // 270° over this phase. The planted sole stays put while the body turns.
-      const spinAngle = Math.PI * 1.5;
-      const face0 = rotateHeading(sim.moveHeadX, sim.moveHeadY, sim.spinTurn * u0 * spinAngle);
-      const face1 = rotateHeading(sim.moveHeadX, sim.moveHeadY, sim.spinTurn * u1 * spinAngle);
-      facing = face1;
-      const from = plantedFootField(kind, face0.x, face0.y);
-      const to = plantedFootField(kind, face1.x, face1.y);
-      x += from.x - to.x;
-      y += from.y - to.y;
     } else {
       x += sim.moveRightX * slide.side * slide.yards * frac;
       y += sim.moveRightY * slide.side * slide.yards * frac;
-      if (isSpinBurst(kind)) facing = { x: sim.moveHeadX, y: sim.moveHeadY };
     }
   }
   return { x, y, facing };
+}
+
+/** Integral of u from a to b, where u runs 0..1 across [origin, origin + span]. */
+function unitRamp(a: number, b: number, origin: number, span: number): number {
+  if (span <= 1e-8) return 0;
+  const u0 = (a - origin) / span;
+  const u1 = (b - origin) / span;
+  return (span * (u1 * u1 - u0 * u0)) / 2;
+}
+
+/**
+ * v10 spin rates on the existing pose windows.
+ * Plant steps toward the juke pose. The exit leaves the other way.
+ * The yaw for that spin lives in `spinFacing`.
+ */
+function spinDelta(
+  sim: Sim,
+  kind: "spinL" | "spinR",
+  t0: number,
+  t1: number,
+  mx: number,
+  my: number,
+  carry: number,
+): { x: number; y: number } {
+  const exitSplit = SPIN_P1 + SPIN_P2 * (0.52 / 0.82);
+  const plant = kind === "spinL" ? 1 : -1;
+  const exit = -plant;
+  const play = readPlaySpeed();
+  const marks = [SPIN_P1, exitSplit].filter((t) => t > t0 && t < t1);
+  const points = [t0, ...marks, t1];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const dt = b - a;
+    if (dt <= 1e-8) continue;
+    let mul = 0.58;
+    let lateral = plant * 2.1 * play * dt;
+    if (a >= SPIN_P1 - 1e-9 && a < exitSplit - 1e-9) {
+      const span = exitSplit - SPIN_P1;
+      mul = 0.92;
+      lateral = exit * play * (2.8 * dt + 1.8 * unitRamp(a, b, SPIN_P1, span));
+    } else if (a >= exitSplit - 1e-9) {
+      const span = SPIN_TIME - exitSplit;
+      mul = 0.96;
+      lateral = exit * play * (1.8 * dt - 1.8 * unitRamp(a, b, exitSplit, span));
+    }
+    x += mx * carry * mul * dt + sim.moveRightX * lateral;
+    y += my * carry * mul * dt + sim.moveRightY * lateral;
+  }
+  return { x, y };
 }
 
 function shownHeld(held: CarrierAction, sim: Sim): CarrierAction {
@@ -912,13 +969,18 @@ export function step(sim: Sim, input: Input, dt: number) {
       (sim.diveRecover > 0 && !inDivePoses
         ? SPEED * diveGetUpFactor(sim.diveRecover)
         : SPEED * (poseAction === "sprint" ? SPRINT_MULT : 1)) * pace;
+    // Juke and spin keep sprint in the stick term. The pose itself is not "sprint".
+    const stickSpeed =
+      (sim.diveRecover > 0 && !inDivePoses
+        ? SPEED * diveGetUpFactor(sim.diveRecover)
+        : SPEED * (input.sprint ? SPRINT_MULT : 1)) * pace;
     let moveX = 0;
     let moveY = 0;
     const slide = jukeEnded ?? (poseAction === "jukeL" || poseAction === "jukeR" ? poseAction : null);
     if (jukeDt > 0 && slide) {
-      const side = slide === "jukeR" ? 1 : -1;
-      moveX += sim.jukeRightX * side * JUKE_SPEED * jukeDt;
-      moveY += sim.jukeRightY * side * JUKE_SPEED * jukeDt;
+      const delta = jukeDelta(sim, slide, jukeDt, mx, my, stickSpeed);
+      moveX += delta.x;
+      moveY += delta.y;
       if (mag > 0.001) {
         carrier.facingX = mx / mag;
         carrier.facingYard = my / mag;
@@ -930,6 +992,11 @@ export function step(sim: Sim, input: Input, dt: number) {
       moveX += delta.x;
       moveY += delta.y;
       scriptFacing = delta.facing;
+      if (sim.scriptKind === "spinL" || sim.scriptKind === "spinR") {
+        const spin = spinDelta(sim, sim.scriptKind, sim.scriptT0, sim.scriptT0 + sim.scriptDt, mx, my, stickSpeed);
+        moveX += spin.x;
+        moveY += spin.y;
+      }
       if (!scriptFacing && (sim.scriptKind === "shakeL" || sim.scriptKind === "shakeR") && mag > 0.001) {
         carrier.facingX = mx / mag;
         carrier.facingYard = my / mag;
@@ -991,11 +1058,14 @@ export function step(sim: Sim, input: Input, dt: number) {
           carrier.facingYard = vy / spd;
         }
         const which = sim.jukeChain;
-        if (which) beginJuke(sim, which, carrier);
         const slideDt = freeDt - runDt;
-        const side = which === "jukeR" ? 1 : -1;
-        moveX += sim.jukeRightX * side * JUKE_SPEED * slideDt;
-        moveY += sim.jukeRightY * side * JUKE_SPEED * slideDt;
+        if (which) {
+          beginJuke(sim, which, carrier);
+          sim.finesseMiss = which;
+          const delta = jukeDelta(sim, which, slideDt, mx, my, stickSpeed);
+          moveX += delta.x;
+          moveY += delta.y;
+        }
         sim.burstTime = slideDt;
         if (mag > 0.001) {
           carrier.facingX = mx / mag;
@@ -1107,6 +1177,11 @@ export function step(sim: Sim, input: Input, dt: number) {
     placeBall(sim, carrier);
   } else {
     carrier.hop = motion.hop;
+  }
+  // Sprint art needs a step. Holding sprint with no travel this frame stays a carry.
+  // Speed and the chaining overrides above are unchanged; only the pose falls back.
+  if (poseAction === "sprint" && strideDist < 1e-4 && Math.hypot(carrier.x - x0, carrier.yard - y0) < 1e-4) {
+    poseAction = "carry";
   }
   const gaitDist = poseAction === "sprint" && !chaining ? strideDist * SPRINT_GAIT : strideDist;
   // The user stick drives its own stride. The CPU runner's clock follows the

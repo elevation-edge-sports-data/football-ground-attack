@@ -63,6 +63,8 @@ export type ReplaySettingsSnapshot = {
   mode: "drill" | "practice" | "game";
   side: "off" | "def";
   profile?: "wings" | "independent" | "classic";
+  /** Yards across, from field-look prefs. Absent on files saved before this field. */
+  fieldWidth?: number;
   kits: {
     off: ReplayKitSnapshot;
     def: ReplayKitSnapshot;
@@ -279,6 +281,12 @@ function asProfile(v: unknown): "wings" | "independent" | "classic" | undefined 
   return null;
 }
 
+/** Missing is allowed. A present value that is not a finite number rejects the snapshot. */
+function asFieldWidth(v: unknown): number | undefined | null {
+  if (v == null) return undefined;
+  return num(v);
+}
+
 function asKit(v: unknown): ReplayKitSnapshot | null {
   const row = asRecord(v);
   if (!row) return null;
@@ -325,17 +333,19 @@ function asSettings(v: unknown): ReplaySettingsSnapshot | undefined | null {
   const mode = asMode(row.mode);
   const side = asSquad(row.side);
   const profile = asProfile(row.profile);
+  const fieldWidth = asFieldWidth(row.fieldWidth);
   const kits = asRecord(row.kits);
   const off = kits ? asKit(kits.off) : null;
   const def = kits ? asKit(kits.def) : null;
   const board = asBoard(row.board);
-  if (!tuning || !personnel || !mode || !side || profile === null || !off || !def || !board) return null;
+  if (!tuning || !personnel || !mode || !side || profile === null || fieldWidth === null || !off || !def || !board) return null;
   return {
     tuning,
     personnel,
     mode,
     side,
     ...(profile !== undefined ? { profile } : {}),
+    ...(fieldWidth !== undefined ? { fieldWidth } : {}),
     kits: { off, def },
     board,
   };

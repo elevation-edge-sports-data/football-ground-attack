@@ -18,10 +18,11 @@
  * `step` moves.
  */
 import { FIELD, playMaxX, PLAY_MAX_YARD, PLAY_MIN_X, PLAY_MIN_YARD, clamp, readFieldWidth } from "../../field/spec";
+import { SPIN_TIME } from "../carrierPose";
 import { step, type Input, type Player, type Sim } from "../sim";
 import type { PlayInput } from "./types";
 import type { AssignedPlay, AssignedPlayer, ReplayFrame } from "./assign";
-import { contactOf, resolveBlockContact, resolveTackle, tickContact } from "./contact";
+import { TACKLE_REACH, contactOf, resolveBlockContact, resolveTackle, startWhiff, tickContact } from "./contact";
 import { bodyTravelScale, setUserOnOffense } from "./tuning";
 import { attackSign, downfieldDelta, furtherDownfield, readAttackNorth, shiftDownfield } from "./attack";
 import { readPlaySide } from "./boot";
@@ -198,6 +199,7 @@ const idleCarrier = new WeakMap<AssignedPlay, number>();
 
 /** Last sample of a defender, so a hit can require real closing speed. */
 const defenderMotion = new WeakMap<Player, { x: number; yard: number }>();
+const defenderVelocity = new WeakMap<Player, { vx: number; vy: number }>();
 
 /**
  * Dive, hit, and wrap clocks. Canvas `atkKind` / `atkT` / `atkDecideT`.
@@ -236,6 +238,7 @@ function defenderClosing(player: Player, dt: number): number {
   const vx = prev && dt > 1e-4 ? (player.x - prev.x) / dt : 0;
   const vy = prev && dt > 1e-4 ? (player.yard - prev.yard) / dt : 0;
   defenderMotion.set(player, { x: player.x, yard: player.yard });
+  defenderVelocity.set(player, { vx, vy });
   return Math.hypot(vx, vy);
 }
 
@@ -254,7 +257,7 @@ function chooseDefenderAttack(
 ) {
   const clock = contactOf(player);
   const row = attackOf(player);
-  if (clock.pancake > 0 || clock.engage > 0 || clock.recover > 0) return;
+  if (clock.pancake > 0 || clock.engage > 0 || clock.recover > 0 || clock.whiff > 0) return;
   if (row.time > 0) return;
   if (row.decide > 0) return;
   row.decide = 0.12 + Math.random() * 0.1;
@@ -1153,6 +1156,126 @@ function syncById(from: readonly Player[], to: readonly Player[]) {
   }
 }
 
+type FinesseKind = "jukeL" | "jukeR" | "spin";
+
+function facingRight(carrier: Player): { x: number; y: number } {
+  const mag = Math.hypot(carrier.facingX, carrier.facingYard);
+  if (mag < 1e-6) return { x: 1, y: 0 };
+  return { x: carrier.facingYard / mag, y: -carrier.facingX / mag };
+}
+
+function finessePress(sim: Sim, action: Input["action"]): FinesseKind | null {
+  if (action === "jukeL" || action === "jukeR") {
+    if (sim.jukeChain === action || sim.burst === action) return null;
+    return action;
+  }
+  if (action === "spin") {
+    if (sim.moveSpent === "spin" || sim.burst === "spinL" || sim.burst === "spinR") return null;
+    return "spin";
+  }
+  return null;
+}
+
+function burstFinesse(sim: Sim): FinesseKind | null {
+  if (sim.burst === "jukeL" || sim.burst === "jukeR") return sim.burst;
+  if (sim.burst === "spinL" || sim.burst === "spinR") return "spin";
+  return null;
+}
+
+function spinReachScale(sim: Sim): number {
+  if (sim.burst !== "spinL" && sim.burst !== "spinR") return 1;
+  return sim.burstTime < SPIN_TIME * 0.72 ? 0.38 : 0.7;
+}
+
+function whiffSlide(defender: Player, carrier: Player, kind: FinesseKind): { x: number; y: number } {
+  const sampled = defenderVelocity.get(defender);
+  let vx = sampled?.vx ?? 0;
+  let vy = sampled?.vy ?? 0;
+  let spd = Math.hypot(vx, vy);
+  if (spd < 1e-4) {
+    spd = roleSpeed(defender.role) * 0.45;
+    const face = Math.hypot(defender.facingX, defender.facingYard) || 1;
+    vx = (defender.facingX / face) * spd;
+    vy = (defender.facingYard / face) * spd;
+  }
+  spd = Math.min(4.5, spd);
+  const ang = Math.atan2(vy, vx);
+  let slideX = Math.cos(ang) * spd * 1.08;
+  let slideY = Math.sin(ang) * spd * 1.08 * 0.55;
+  if (kind === "spin") {
+    const bite = Math.sign(defender.x - carrier.x) || 1;
+    slideX += bite * (2 + Math.random() * 1.1);
+    slideY *= 0.35;
+  }
+  return { x: slideX, y: slideY };
+}
+
+function whiffSeconds(kind: FinesseKind): number {
+  return kind === "spin" ? 0.45 + Math.random() * 0.15 : 0.38;
+}
+
+function clearDefenderAttack(player: Player) {
+  const row = attackOf(player);
+  row.kind = null;
+  row.time = 0;
+  player.hop = 0;
+}
+
+function applyFinesseWhiff(carrier: Player, defender: Player, kind: FinesseKind) {
+  const slide = whiffSlide(defender, carrier, kind);
+  startWhiff(defender, carrier.id, slide.x, slide.y, whiffSeconds(kind));
+  clearDefenderAttack(defender);
+}
+
+/**
+ * archive/v10/game.js `tryMiss` 5842–5891, for juke and spin only.
+ * One roll per defender at the press. The high juke chance is the side the cut leaves.
+ */
+function tryFinesseMiss(carrier: Player, players: readonly Player[], kind: FinesseKind, right: { x: number; y: number }) {
+  for (const defender of players) {
+    if (defender.team !== "def" || defender === carrier) continue;
+    const clock = contactOf(defender);
+    if (clock.pancake > 0 || clock.whiff > 0) continue;
+    const attack = attackOf(defender);
+    const diving = attack.kind === "dive" && attack.time > 0;
+    const hitting = attack.kind === "hit" && attack.time > 0;
+    const gap = Math.hypot(defender.x - carrier.x, defender.yard - carrier.yard);
+    const engaged = clock.engage > 0;
+    const recovering = clock.recover > 0;
+    const attacking = diving || hitting;
+    const commit = !attacking && !recovering && gap < 2.9;
+    const breakdown = !attacking && !recovering && gap >= 2.9 && gap < 5.6;
+    if (!engaged && !diving && !hitting && !commit && !breakdown && !recovering) continue;
+    if (gap > (diving ? 4.2 : 3.2)) continue;
+    let chance = 0;
+    if (kind === "jukeL" || kind === "jukeR") {
+      const towardRight = (defender.x - carrier.x) * right.x + (defender.yard - carrier.yard) * right.y;
+      const onRight = towardRight >= 0;
+      chance = kind === "jukeL" ? (onRight ? 0.88 : 0.38) : onRight ? 0.38 : 0.88;
+    } else {
+      chance = downfieldDelta(carrier.yard, defender.yard) > -0.8 ? 0.92 : 0.55;
+    }
+    if (breakdown) chance *= 0.75;
+    if (engaged) chance = Math.min(0.97, chance + 0.22);
+    if (diving || hitting) chance = Math.min(0.97, Math.max(chance, 0.9) + 0.04);
+    else if (commit && !engaged) chance *= 0.72;
+    if (recovering) chance *= 0.7;
+    if (Math.random() > chance) continue;
+    applyFinesseWhiff(carrier, defender, kind);
+  }
+}
+
+function armFinesseMiss(sim: Sim, carrier: Player, players: readonly Player[], action: Input["action"]) {
+  if (sim.finesseMiss) {
+    tryFinesseMiss(carrier, players, sim.finesseMiss, { x: sim.jukeRightX, y: sim.jukeRightY });
+    sim.finesseMiss = null;
+    return;
+  }
+  const press = finessePress(sim, action);
+  if (!press) return;
+  tryFinesseMiss(carrier, players, press, facingRight(carrier));
+}
+
 /**
  * Advance the route and the other players, then run `step` for the carrier.
  * Returns the input `step` actually received. The route replaces the stick
@@ -1191,6 +1314,8 @@ export function stepAssignments(
     for (const player of assigned.players) tickContact(player, bounded);
   }
   if (carrier && bounded > 0) {
+    if (!playingDef) armFinesseMiss(sim, carrier, assigned.players, desired.action);
+    else if (sim.finesseMiss) sim.finesseMiss = null;
     const vel = sampleCarrierVelocity(carrier, bounded);
     const idle = noteCarrierIdle(assigned, input, sim, playingDef, vel.vx, vel.vy, bounded);
     retargetBlockers(assigned.players, carrier, assigned.snapX, sim.los);
@@ -1207,6 +1332,10 @@ export function stepAssignments(
       }
       const attack = player.team === "def" ? attackOf(player) : null;
       const closing = attack ? defenderClosing(player, bounded) : 0;
+      if (player.team === "def" && clock.whiff > 0) {
+        slideContact(player, bounded, 1);
+        continue;
+      }
       if (player.team === "def" && clock.engage > 0) {
         // archive/v10/game.js 9057. A blocked tackle is no longer late off the ball.
         if (attack) attack.dtLag = false;
@@ -1297,8 +1426,22 @@ export function stepAssignments(
       .filter((player) => player.team === "def" && !player.controlled)
       .sort((a, b) => dist(a, carrier) - dist(b, carrier));
     for (const defender of threats) {
-      const reachScale = defender.id === userId ? userTackleScale() : 1;
+      const reachScale = (defender.id === userId ? userTackleScale() : 1) * spinReachScale(sim);
       if (reachScale <= 0) continue;
+      const finesse = burstFinesse(sim);
+      const attack = attackOf(defender);
+      const gap = Math.hypot(carrier.x - defender.x, carrier.yard - defender.yard);
+      if (
+        finesse &&
+        contactOf(defender).whiff <= 0 &&
+        attack.kind === "hit" &&
+        attack.time > 0 &&
+        gap <= TACKLE_REACH * reachScale &&
+        Math.random() > 0.22
+      ) {
+        applyFinesseWhiff(carrier, defender, finesse);
+        continue;
+      }
       let tackle: ContactResult | null = null;
       try {
         tackle = resolveTackle(carrier, defender, desired.sprint, stiffArm, assigned.age, reachScale);

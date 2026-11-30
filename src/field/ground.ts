@@ -347,13 +347,19 @@ function pushSeg(out: number[], x0: number, yard0: number, x1: number, yard1: nu
 export type FieldMarkings = {
   minor: Float32Array;
   major: Float32Array;
+  /** 50-yard line only, so the midfield logo can cover it. */
+  fifty: Float32Array;
   boundary: Float32Array;
 };
 
-/** Screen-space strokes: 5-yard lines and hashes, 10-yard lines and borders, the 20–80 sideline. */
+/**
+ * Screen-space strokes: 5-yard lines and hashes, the other 10-yard lines and borders, the 20–80 sideline.
+ * The 50-yard line is `fifty`, separate from the other majors.
+ */
 export function buildMarkings(width = FIELD.width): FieldMarkings {
   const minor: number[] = [];
   const major: number[] = [];
+  const fifty: number[] = [];
   const boundary: number[] = [];
   const left = hashLeft(width);
   const right = hashRight(width);
@@ -362,7 +368,8 @@ export function buildMarkings(width = FIELD.width): FieldMarkings {
   const sideTick = (width / 50) * 0.85;
 
   for (let yard = 0; yard <= FIELD.length; yard += 5) {
-    const bucket = yard % 10 === 0 ? major : minor;
+    // Midfield only. Every other 10-yard line stays with the majors.
+    const bucket = yard === FIELD.length / 2 ? fifty : yard % 10 === 0 ? major : minor;
     pushSeg(bucket, 0, yard, width, yard);
   }
   pushSeg(major, 0, SOUTH_BACK, width, SOUTH_BACK);
@@ -385,6 +392,7 @@ export function buildMarkings(width = FIELD.width): FieldMarkings {
   return {
     minor: new Float32Array(minor),
     major: new Float32Array(major),
+    fifty: new Float32Array(fifty),
     boundary: new Float32Array(boundary),
   };
 }

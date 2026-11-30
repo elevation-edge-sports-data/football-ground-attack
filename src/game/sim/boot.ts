@@ -13,6 +13,7 @@ import {
   createPlaySim,
   hashSnapX,
   holdFullbackSlots,
+  insetLineup,
   placeEntitiesForNewPlay,
   sideYardToAbsolute,
   type PlacementCall,
@@ -1491,6 +1492,7 @@ export function buildPlay(call: PlacementCall): { sim: Sim; assigned: AssignedPl
   const assigned = attachAssignments(setup, lined);
   applyPresnapLook(assigned, setup.los);
   spreadInteriorDefense(assigned);
+  insetLineup(assigned.players);
   applyPresnapStances(assigned.players, assigned.snapX);
   orientLineup(assigned.players, setup.los);
   const sim = createPlaySim(lined);
@@ -1552,6 +1554,7 @@ export function previewSnapDiagram(playIndex: number, schemeIndex: number, los: 
     const assigned = attachAssignments(setup, call);
     applyPresnapLook(assigned, setup.los);
     spreadInteriorDefense(assigned);
+    insetLineup(assigned.players);
     applyPresnapStances(assigned.players, assigned.snapX);
     orientLineup(assigned.players, setup.los);
     return playDiagram(assigned, setup.los, assigned.snapX);
